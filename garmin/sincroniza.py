@@ -7,7 +7,7 @@
 
 No necesita instalar nada más que Python 3.9 o posterior.
 """
-import getpass, io, json, math, os, socket, struct, sys, time, zipfile
+import getpass, io, json, math, os, socket, struct, subprocess, sys, time, zipfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib import error, parse, request
@@ -272,15 +272,60 @@ def ciclo(garmin, cuenta):
     return espera
 
 
+def copiado():
+    """Texto del portapapeles, o vacío si no se puede leer."""
+    try:
+        return subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard -Raw'], capture_output=True, text=True, timeout=20).stdout.strip()
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return ''
+
+
+def pide_oculto(texto):
+    """Como getpass, pero con un asterisco por letra para que se vea que está escribiendo."""
+    if os.name != 'nt' or not sys.stdin.isatty():
+        return getpass.getpass(texto)
+    import msvcrt
+    print(texto, end='', flush=True)
+    t, cola = '', []
+    while True:
+        c = cola.pop() if cola else msvcrt.getwch()
+        if c in '\r\n':
+            print()
+            return t
+        if c == '\x03':
+            raise KeyboardInterrupt
+        if c in '\x00\xe0' and msvcrt.kbhit():       # flechas y teclas de función llegan en dos partes; «à» usa el mismo código
+            d = msvcrt.getwch()
+            if c == '\x00' or d in 'HPKMGOIQRS':
+                continue
+            cola.append(d)
+        if c == '\x08':
+            if t:
+                t = t[:-1]
+                print('\b \b', end='', flush=True)
+        elif c >= ' ':
+            t += c
+            print('*', end='', flush=True)
+
+
+def pide_clave():
+    print('No hace falta pegar la clave de Garmin en esta ventana.')
+    for _ in range(3):
+        input('Cópiala ahora (Ctrl+C) y después pulsa Intro aquí: ')
+        c = copiado()
+        if len(c) >= 16 and len(c.split()) == 1 and not c.startswith('http'):
+            print(f'Leída una clave de {len(c)} caracteres.')
+            return c
+        print('Lo que has copiado no parece una clave. Vuelve a copiarla.\n')
+    sys.exit('No se ha podido leer la clave. No se ha guardado nada.')
+
+
 def configura():
-    print('La clave y la contraseña no se ven al escribirlas o pegarlas. Pulsa Intro al terminar.\n')
-    clave = getpass.getpass('Clave de la API personal de Garmin: ').strip()
-    if not clave:
-        sys.exit('No has escrito la clave.')
+    clave = pide_clave()
     Garmin(clave).renueva()
     print('Garmin acepta la clave.\n')
     correo = input('Correo de tu cuenta en Maratón 2028: ').strip()
-    k = getpass.getpass('Contraseña de esa cuenta (no se guarda): ')
+    k = pide_oculto('Contraseña de esa cuenta (verás asteriscos; no se guarda): ')
     try:
         r = json.loads(pide(LOGIN + '?key=' + CLAVE_WEB, json.dumps({'email': correo, 'password': k, 'returnSecureToken': True}).encode(), {'Content-Type': 'application/json'}))
     except Http as e:
@@ -331,4 +376,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit('\nCancelado.')
