@@ -56,7 +56,7 @@ fieldset{border:0;padding:0;margin:0}
 .hero .aro{width:min(100%,300px);height:auto;margin:10px auto 0;touch-action:auto}
 .aro path{fill:none;stroke:#fff;stroke-opacity:.28;stroke-width:14;stroke-linecap:round}.aro .si{stroke-opacity:1}.aro .hoy{stroke:#ff7a5c;stroke-opacity:1}
 .aro text{fill:#fff;text-anchor:middle}.a1{font:500 15px var(--b)}.a2{font:700 66px/1 var(--t)}
-.trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:12px;margin:0}
+.trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:12px;margin:0}
 .trio>div{display:grid;align-content:start}.trio dd{margin:0;font:700 30px/1.1 var(--t)}.trio dt{font-size:14px;color:var(--soft)}
 .hero .trio{text-align:center}.hero .trio dt{color:#fff}
 .hoyH{gap:16px}
@@ -101,7 +101,8 @@ a{color:var(--blue)}
 .acto p,.acto h3{overflow-wrap:anywhere}
 .cara{width:44px;height:44px;border-radius:50%;background:var(--hero);color:#fff;display:grid;place-items:center;font:700 22px var(--t)}
 .com{align-items:start;padding-bottom:12px}.com .cara{width:32px;height:32px;font-size:16px}
-.datos{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0}.datos dt{color:var(--soft);font-size:14px}.datos dd{margin:0;font:700 30px/1.1 var(--t)}.datos small{font-size:18px}
+.barra{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.barra i{display:block;height:100%;background:var(--blue)}
+.acto .grande{font-size:46px}.acto{scroll-margin-top:12px}
 .fCom{flex-wrap:nowrap}.fCom input{margin:0;flex:1}
 .ruta{display:block;width:100%;height:220px;background:var(--panel);border-radius:10px}
 .ruta polyline{fill:none;stroke:var(--blue);stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
