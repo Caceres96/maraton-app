@@ -14,9 +14,9 @@ const hms = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.f
 const hm = s => { const m = Math.round(s / 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
 const ritmo = s => hms(s) + '/km';
 
-const datos = { perfil: null, chequeos: {}, sesiones: {}, tests: {}, movs: {}, subidas: {} };
+const datos = { perfil: null, chequeos: {}, sesiones: {}, tests: {}, movs: {}, subidas: {}, fuerzas: {} };
 let borr = {}, plan = null, rehacer = false, listo = false, pend = false;
-const LISTAS = ['chequeos', 'sesiones', 'tests', 'movs', 'subidas'];
+const LISTAS = ['chequeos', 'sesiones', 'tests', 'movs', 'subidas', 'fuerzas'];
 const limpio = o => JSON.parse(JSON.stringify(o));
 
 /* ---------- Datos en la nube ---------- */
@@ -178,7 +178,7 @@ function vEquipo() {
     return `<section class="hero"><h1>Equipo</h1><p>Corred cada uno a vuestro nivel y animaos entre todos.</p></section><section class="band"><div class="dos"><div class="pila">
   <form id="fUnir" class="panel pila"><h2>${inv ? 'Aceptar la invitación' : 'Unirme con un código'}</h2>${campo('eCod', 'Código del equipo', inv, 'maxlength="10" required autocapitalize="characters" autocomplete="off"')}${campo('alias', 'Tu nombre en el equipo', '', 'maxlength="30" required autocomplete="nickname"')}<button class="p">Entrar en el equipo</button></form>
   <form id="fCrear" class="panel pila"><h2>Crear un equipo</h2>${campo('eNom', 'Nombre del equipo', '', 'maxlength="40" required')}${campo('alias2', 'Tu nombre en el equipo', '', 'maxlength="30" required autocomplete="nickname"')}<button class="p">Crear equipo</button></form></div>
-  <div class="pila"><h3>El equipo verá</h3><p>Tu nombre, la fecha de tu carrera, tus km semanales, tus sesiones cumplidas, los mensajes que envíes y las actividades que publiques en el muro, con distancia, tiempo y ritmo. El dibujo del recorrido, solo si lo marcas. Al registrar cada carrera decides si se publica.</p><h3>El equipo no verá</h3><p>Tus chequeos físicos y mentales, dolores, notas, esfuerzo percibido ni evaluaciones.</p></div></div></section>`;
+  <div class="pila"><h3>El equipo verá</h3><p>Tu nombre, la fecha de tu carrera, tus km semanales, tus sesiones cumplidas, los mensajes que envíes y las actividades que publiques en el muro, con distancia, tiempo y ritmo. El dibujo del recorrido, solo si lo marcas. Al registrar cada carrera decides si se publica.</p><h3>El equipo no verá</h3><p>Tus chequeos físicos y mentales, dolores, notas, esfuerzo percibido, sesiones de fuerza ni evaluaciones.</p></div></div></section>`;
   }
   return `<section class="hero"><p>${esc(miEq.nombre)}</p><h1>${t ? `${h} de ${t} sesiones cumplidas` : 'Vuestra semana'}</h1><p>Entre todos, esta semana: ${num(km)} km.</p><div style="height:14px;border-radius:7px;background:#ffffff40;margin:16px auto 10px;overflow:hidden"><div style="height:100%;width:${t ? Math.min(100, h / t * 100) : 0}%;background:#fff"></div></div></section>
   <section class="band"><div class="dos"><div class="pila">${vMuro(A, G)}</div>
@@ -248,10 +248,35 @@ const caraTxt = x => `<span aria-hidden="true">${carita(x)[1]}</span> ${carita(x
 const ESC = [['energia', 'Energía', 'Agotado', 'Lleno'], ['sueno', 'Sueño de anoche', 'Muy malo', 'Muy bueno'], ['piernas', 'Piernas', 'Muy cargadas', 'Frescas'], ['animo', 'Ánimo', 'Muy bajo', 'Muy bueno'], ['calma', 'Calma', 'Muy estresado', 'Tranquilo'], ['ganas', 'Ganas de entrenar', 'Ninguna', 'Muchas']];
 
 function fichaSesion(s, r) {
-  return `<h3>${esc(s.nombre)}</h3>${s.km ? `<div class="grande">${num(s.km)} <small>km</small></div>` : ''}<p>${esc(s.que)}</p>${s.rpe ? `<p class="soft">Esfuerzo previsto: ${caraTxt(s.rpe)}. ${s.sinRitmo ? 'Hoy, sin ritmo objetivo.' : rTxt(s.tipo)}</p>` : ''}${s.fuerza && s.tipo !== 'descanso' ? '<p class="soft">Después, 15–20 min de fuerza: sentadillas, zancadas, gemelos y plancha.</p>' : ''}${r ? `<p><strong>${r.hecho ? `Hecho: ${num(r.km)} km en ${hms(r.min * 60)}, esfuerzo ${caraTxt(r.rpe)}.` : 'Marcada como no hecha.'}</strong></p>` : ''}`;
+  return `<h3>${esc(s.nombre)}</h3>${s.km ? `<div class="grande">${num(s.km)} <small>km</small></div>` : ''}<p>${esc(s.que)}</p>${s.rpe ? `<p class="soft">Esfuerzo previsto: ${caraTxt(s.rpe)}. ${s.sinRitmo ? 'Hoy, sin ritmo objetivo.' : rTxt(s.tipo)}</p>` : ''}${r ? `<p><strong>${r.hecho ? `Hecho: ${num(r.km)} km en ${hms(r.min * 60)}, esfuerzo ${caraTxt(r.rpe)}.` : 'Marcada como no hecha.'}</strong></p>` : ''}`;
 }
 // Sesión que toca de verdad, tras el chequeo
 function efectiva(s) { const c = datos.chequeos[s.fecha]; if (!c) return { s, a: null }; const a = Plan.ajusta(s, c); return { a, s: c.original && !a.forzado ? s : a.sesion, orig: c.original && !a.forzado }; }
+
+/* ---------- Fuerza: rutinas en casa con vídeos de Chuy Almada (solo enlaces) ---------- */
+const VID = {
+  piernas0: ['PDkT8z_uiyg', 'Piernas para principiantes', '20 min', 'Necesitas una silla. Movimientos lentos y controlados.'],
+  core0: ['EBwbagwN9HM', 'Abdomen para principiantes', '12 min', 'Si notas la zona lumbar, para y descansa.'],
+  piernas: ['1rrYpnslXqI', 'Piernas y glúteos', '11 min', 'Sentadillas y zancadas. Cuando te resulte fácil, hazlo con una mochila cargada.'],
+  gemelos: ['hzDjRsrP_Ig', 'Pantorrillas, solo hasta el minuto 11', '10 min', 'Para antes de la comba: los saltos vienen más adelante.'],
+  saltos: ['hzDjRsrP_Ig', 'Pantorrillas y comba, el vídeo entero', '17 min', 'La comba es la parte de saltos: bajitos y suaves. Si algo molesta, para.'],
+  femorales: ['jzFXQvKc1ek', 'Femorales', '14 min', 'Sáltate el ejercicio en que hay que sujetar los pies si no tienes dónde o te cuesta.'],
+  core: ['B2UK3aTTUQ0', 'Abdomen', '10 min', 'A tu ritmo: mejor pocas repeticiones bien hechas.'],
+  calienta: ['RtGwaCJEXOk', 'Calentamiento', '8 min', ''],
+  estira: ['5RgiY6XoKeY', 'Estiramientos', '8 min', '']
+};
+const RUT = { aprender: { A: ['piernas0'], B: ['core0'] }, fuerza: { A: ['piernas', 'gemelos'], B: ['femorales', 'core'] }, saltos: { A: ['piernas', 'saltos'], B: ['femorales', 'core'] }, mantener: { A: ['piernas'], B: ['core'] } };
+const ETAPA = { aprender: 'Etapa 1: aprender los movimientos.', fuerza: 'Etapa 2: ganar fuerza.', saltos: 'Etapa 3: fuerza con saltos suaves.', mantener: 'Mantener lo ganado, sin cansarte.' };
+const video = k => `<a href="https://www.youtube.com/watch?v=${VID[k][0]}" target="_blank" rel="noopener noreferrer">${VID[k][1]}</a>`;
+function vFuerza(s, ef = s) {
+  const sem = plan.semanas.find(w => w.sesiones.some(x => x.id === s.id)), hecha = datos.fuerzas[s.fecha], c = datos.chequeos[s.fecha];
+  if (hecha) return `<div class="panel pila"><p><strong>Fuerza hecha:</strong> ${caraTxt(hecha.rpe)}.</p><div><button class="txt" data-a="fzQuita" data-i="${esc(s.fecha)}">Borrar registro de fuerza</button></div></div>`;
+  if (!s.fuerza || s.d < hoy() - 6) return '';
+  const f = c && (c.dolor !== 'no' || c.alarma) ? null : Plan.fuerza(ef, sem, datos);
+  if (!f) return '<p class="soft">Hoy, sin fuerza: prioriza recuperarte.</p>';
+  const B = RUT[f.etapa][f.v].slice(0, f.corta ? 1 : 2);
+  return `<div class="panel pila"><h3>Después, fuerza</h3><p class="soft">${ETAPA[f.etapa]} Vídeos de Chuy Almada en YouTube, sin salir de casa.</p><ol class="fz">${B.map(k => `<li><strong>${video(k)}</strong> · ${VID[k][2]}<br><span class="soft">${VID[k][3]}</span></li>`).join('')}</ol><p class="soft">Si no vienes de correr, empieza por el ${video('calienta').replace('>Cal', '>cal')}. Para si algo te duele.</p>${s.d <= hoy() ? `<div><p><strong>¿Hecha? Marca cuánto te costó</strong></p><div class="esc caras">${CARAS.map(x => `<button data-a="fz" data-i="${esc(s.fecha)}" data-r="${x[0]}"><span class="emo" aria-hidden="true">${x[1]}</span><strong>${x[2]}</strong></button>`).join('')}</div></div>` : ''}</div>`;
+}
 
 function chequeoForm() {
   return `<form id="fChequeo" class="panel pila"><h2>¿Cómo llegas hoy?</h2><p class="soft">Tarda menos de un minuto. Responde según lo que sientes ahora.</p>${ESC.slice(0, 3).map(e => escala(...e)).join('')}<hr style="width:100%;border:0;border-top:1px solid var(--line)">${ESC.slice(3).map(e => escala(...e)).join('')}
@@ -276,11 +301,11 @@ function vHoy() {
     const e = efectiva(s);
     izq = c || r ? `${e.a ? `<div class="res ${e.orig ? '' : e.a.nivel} pila"><h2>${e.orig ? 'Has elegido la sesión original' : e.a.titulo}</h2><p>${e.orig ? `Te recomendaba: ${esc(e.a.sesion.nombre).toLowerCase()}${e.a.sesion.km ? ` de ${num(e.a.sesion.km)} km` : ''}. Si a los 15 minutos vas peor de lo normal, cambia a la ajustada.` : e.a.por}</p><p class="soft">Físico ${num(e.a.F)} de 5 · Mental ${num(e.a.M)} de 5</p></div>` : ''}
       <div class="pila">${fichaSesion(e.s, r)}<div class="fila">${r ? `<button data-a="log" data-i="${s.id}">Editar registro</button>` : e.s.km ? `<button class="p" data-a="log" data-i="${s.id}">Registrar</button>` : `<button class="p" data-a="nohecha" data-i="${s.id}">Anotar descanso</button>`}
-      ${e.a && !e.a.forzado && !r && e.a.nivel !== 'igual' ? `<button data-a="original">${e.orig ? 'Usar la ajustada' : `Hacer la original (${num(s.km)} km)`}</button>` : ''}${c && !r ? '<button class="txt" data-a="rechequeo">Repetir chequeo</button>' : ''}</div></div>`
-      : `<div class="pila">${fichaSesion(s)}<p class="soft">Es lo previsto. Haz el chequeo para ajustarlo a tu estado.</p></div>${chequeoForm()}`;
+      ${e.a && !e.a.forzado && !r && e.a.nivel !== 'igual' ? `<button data-a="original">${e.orig ? 'Usar la ajustada' : `Hacer la original (${num(s.km)} km)`}</button>` : ''}${c && !r ? '<button class="txt" data-a="rechequeo">Repetir chequeo</button>' : ''}</div></div>${vFuerza(s, e.s)}`
+      : `<div class="pila">${fichaSesion(s)}<p class="soft">Es lo previsto. Haz el chequeo para ajustarlo a tu estado${s.fuerza ? ' y ver la fuerza que toca hoy' : ''}.</p></div>${chequeoForm()}`;
   } else {
     const p = todas().find(x => x.d > H && !datos.sesiones[x.id]);
-    izq = `<div class="pila"><h2>Hoy descansas</h2><p>El descanso también forma parte del plan.${p ? ` Próxima sesión: ${esc(p.nombre).toLowerCase()} de ${num(p.km)} km, el ${DL[ds(p.d)].toLowerCase()} ${fx(p.fecha)}.` : ''}</p><div class="fila"><button data-a="extra">Registrar una carrera</button></div></div>` + (c ? `<div class="panel"><p>Chequeo hecho. Físico ${num(fisico(c))} de 5, mental ${num(mental(c))} de 5. Contará para ajustar la semana que viene.</p><button class="txt" data-a="rechequeo">Repetir chequeo</button></div>` : `<details><summary><span>Hacer el chequeo de hoy</span></summary>${chequeoForm()}</details>`);
+    izq = `<div class="pila"><h2>Hoy descansas</h2><p>El descanso también forma parte del plan.${p ? ` Próxima sesión: ${esc(p.nombre).toLowerCase()} de ${num(p.km)} km, el ${DL[ds(p.d)].toLowerCase()} ${fx(p.fecha)}.` : ''}</p><div class="fila"><button data-a="extra">Registrar una carrera</button></div><p class="soft">Opcional: ${video('estira').replace('>Est', '>est')} de Chuy Almada, 8 min.</p></div>` + (c ? `<div class="panel"><p>Chequeo hecho. Físico ${num(fisico(c))} de 5, mental ${num(mental(c))} de 5. Contará para ajustar la semana que viene.</p><button class="txt" data-a="rechequeo">Repetir chequeo</button></div>` : `<details><summary><span>Hacer el chequeo de hoy</span></summary>${chequeoForm()}</details>`);
   }
   izq = vGarmin() + vSubida() + izq;
   const J = { avanza: 'Avanza', mantiene: 'Se mantiene', baja: 'Baja' }[S.juicio.d], L0 = dia(S.ini);
@@ -289,10 +314,10 @@ function vHoy() {
   const rec = animos().filter(a => a.de !== yo && (a.para === yo || a.para === 'todos') && Date.now() - a.ts < 3 * 864e5)
     .concat(Object.values(muro.comentarios).filter(c => c.autor !== yo && muro.actos[c.acto]?.autor === yo && Date.now() - N(c.ts) < 3 * 864e5).map(c => ({ deN: nombreDe(c.autor), para: yo, ts: N(c.ts), txt: String(c.txt || '').slice(0, 280) }))).sort((a, b) => b.ts - a.ts).slice(0, 3);
   if (rec.length && equipo[yo]) izq = `<div class="panel"><h3>Te animan</h3><ul class="lista">${rec.map(filaAnimo).join('')}</ul></div>` + izq;
-  return hero + `<section class="band"><div class="dos"><div class="pila">${izq}</div><div class="pila"><h2>Semana ${S.w + 1} de ${plan.K + 1}</h2><p><strong>${S.fase}${S.descarga ? ', semana de descarga' : ''}.</strong> ${num(kmSemana(S.ini))} de ${num(S.km)} km hechos.</p><div class="sem">${tira}</div><p><strong>${S.descarga ? 'Carga reducida' : J}:</strong> ${esc(S.juicio.por)}${S.descarga ? ' Aun así, toca una semana ligera para asimilar el trabajo.' : ''}</p>${EV ? `<p class="panel">${EV}</p>` : ''}<p class="soft"><strong>Para la cabeza:</strong> ${MENTE[S.w % MENTE.length]}</p></div></div></section>`;
+  return hero + `<section class="band"><div class="dos"><div class="pila">${izq}</div><div class="pila"><h2>Semana ${S.w + 1} de ${plan.K + 1}</h2><p><strong>${S.fase}${S.descarga ? ', semana de descarga' : ''}.</strong> ${num(kmSemana(S.ini))} de ${num(S.km)} km hechos.${S.sesiones.some(x => x.fuerza) ? ` Fuerza: ${S.sesiones.filter(x => datos.fuerzas[x.fecha]).length} de ${S.sesiones.filter(x => x.fuerza || datos.fuerzas[x.fecha]).length}.` : ''}</p><div class="sem">${tira}</div><p><strong>${S.descarga ? 'Carga reducida' : J}:</strong> ${esc(S.juicio.por)}${S.descarga ? ' Aun así, toca una semana ligera para asimilar el trabajo.' : ''}</p>${EV ? `<p class="panel">${EV}</p>` : ''}<p class="soft"><strong>Para la cabeza:</strong> ${MENTE[S.w % MENTE.length]}</p></div></div></section>`;
 }
 
-const filaSes = x => { const r = datos.sesiones[x.id]; return `<li><button data-a="ses" data-i="${x.id}"><span class="soft">${D[ds(x.d)]} ${fx(x.fecha)}</span><span><strong>${esc(x.nombre)}</strong>${r ? (r.hecho ? ` · hechos ${num(r.km)} km` : ' · no hecha') : ''}</span><span class="km">${num(x.km)} km</span></button></li>`; };
+const filaSes = x => { const r = datos.sesiones[x.id]; return `<li><button data-a="ses" data-i="${x.id}"><span class="soft">${D[ds(x.d)]} ${fx(x.fecha)}</span><span><strong>${esc(x.nombre)}</strong>${r ? (r.hecho ? ` · hechos ${num(r.km)} km` : ' · no hecha') : ''}${datos.fuerzas[x.fecha] ? ' · fuerza hecha' : x.fuerza ? ' <span class="soft">+ fuerza</span>' : ''}</span><span class="km">${num(x.km)} km</span></button></li>`; };
 function vPlan() {
   const act = lunes(hoy()), fs = []; plan.semanas.forEach(s => { if (fs.at(-1)?.f !== s.fase) fs.push({ f: s.fase, s: [] }); fs.at(-1).s.push(s); });
   const QUE = { Base: 'Crear el hábito y correr suave.', '10 km': 'Ganar velocidad con series cortas.', 'Media maratón': 'Sostener ritmos exigentes durante más tiempo.', 'Consolidación': 'Mantener la forma sin desgaste antes del bloque final.', 'Maratón': 'Tiradas largas y ritmo de carrera.', Afinamiento: 'Bajar la carga para llegar descansado.' };
@@ -341,7 +366,7 @@ function perfilForm(nuevo) {
   <p id="fErr" role="alert" style="color:var(--hot);font-weight:600"></p>
   <button class="p">${nuevo ? 'Crear mi plan' : 'Recalcular desde hoy'}</button>${nuevo ? '' : '<p class="soft">Lo que ya registraste se conserva.</p>'}</form>`;
 }
-const BASES = [['Tope de distancia', 'Ninguna carrera del plan supera en más de un 10 % la más larga de tus últimos 30 días, salvo el maratón. En un estudio con unos 5200 corredores, pasar de ahí se asoció con más lesiones. Por debajo del 10 % tampoco hay riesgo cero.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110'], ['Percepción del estado', 'Una revisión de 56 estudios encontró que cómo se siente el deportista refleja la carga con más sensibilidad que las medidas objetivas.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4789708'], ['Cansancio mental', 'Empeora la resistencia sobre todo porque el esfuerzo se percibe mayor. Por eso, con el cuerpo bien y la cabeza cansada, se quitan los objetivos de ritmo antes que los kilómetros.', 'https://pubmed.ncbi.nlm.nih.gov/28044281/'], ['Estimación de maratón', 'La fórmula de Riegel fue demasiado optimista para la mitad de los corredores populares. Por eso ves un rango.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5000509']];
+const BASES = [['Fuerza', 'Una revisión de 31 estudios encontró que las cargas altas y los saltos mejoran la economía de carrera, con certeza de moderada a baja. Con cargas ligeras no vio un beneficio claro: por eso la rutina se va endureciendo. Que evite lesiones en corredores no está demostrado.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11052887'], ['Tope de distancia', 'Ninguna carrera del plan supera en más de un 10 % la más larga de tus últimos 30 días, salvo el maratón. En un estudio con unos 5200 corredores, pasar de ahí se asoció con más lesiones. Por debajo del 10 % tampoco hay riesgo cero.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110'], ['Percepción del estado', 'Una revisión de 56 estudios encontró que cómo se siente el deportista refleja la carga con más sensibilidad que las medidas objetivas.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4789708'], ['Cansancio mental', 'Empeora la resistencia sobre todo porque el esfuerzo se percibe mayor. Por eso, con el cuerpo bien y la cabeza cansada, se quitan los objetivos de ritmo antes que los kilómetros.', 'https://pubmed.ncbi.nlm.nih.gov/28044281/'], ['Estimación de maratón', 'La fórmula de Riegel fue demasiado optimista para la mitad de los corredores populares. Por eso ves un rango.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5000509']];
 const traer = () => `<details><summary><span>Traer datos de otra copia</span></summary><form id="fTraer" class="pila" style="padding-bottom:16px"><label for="copia">Pega aquí el texto de «Copiar mis datos»<textarea id="copia" rows="4" required></textarea></label><p class="soft">Se añade a lo que tengas. Tu plan pasa a ser el de la copia. Al traerla, aceptas que la app guarde esos datos.</p><button class="p">Traer datos</button></form></details>`;
 const vAjustes = () => `<section class="band"><div class="pila"><h1>Ajustes</h1></div></section><section class="band" style="padding-top:0"><div class="dos">${perfilForm(false)}<div class="pila"><h2>En qué se basa</h2>${BASES.map(b => `<div><h3>${b[0]}</h3><p>${b[1]} <a href="${b[2]}">Ver estudio</a></p></div>`).join('')}<p class="soft">Los umbrales del chequeo, el reparto semanal y las fases son reglas prácticas de esta app, no una pauta médica validada.</p>${garminEst ? `<h2>Garmin</h2><p>${esc(avisoGarmin() || 'Conectado. Tus carreras llegan solas.')} <span class="soft">Última revisión: ${cuando(N(garminEst.ts))}.</span></p>` : ''}<h2>Copia de seguridad</h2><p>Copia todos tus datos como texto para guardarlos donde quieras.</p><div><button data-a="copia">Copiar mis datos</button></div>${traer()}<h2>Cuenta</h2><p>${esc(usuario?.correo || '')}</p><p class="soft">Tus datos: se guardan en Firebase (Google). Tu equipo solo ve lo que publiques y tu resumen semanal; quien administra la app tiene acceso técnico a la base de datos.</p><div class="fila"><button data-a="sal">Cerrar sesión</button><button class="mal" data-a="dBorra">Borrar mi cuenta</button></div></div></div></section>`;
 
@@ -350,7 +375,7 @@ function abre(h) { dlg.innerHTML = h; if (!dlg.open) dlg.showModal(); }
 function dSesion(id) {
   const s = todas().find(x => x.id === id), r = datos.sesiones[id]; if (!s) return;
   const L = lunes(dia(s.id)), ocup = plan.semanas.find(w => dia(w.ini) === L).sesiones.map(x => x.d), libres = [0, 1, 2, 3, 4, 5, 6].map(i => L + i).filter(d => !ocup.includes(d) && d >= hoy());
-  abre(`<div class="pila"><p class="soft">${DL[ds(s.d)]} ${fx(s.fecha, 1)}${s.movida ? ', movida' : ''}</p>${fichaSesion(s, r)}<div class="fila">${s.d <= hoy() ? `<button class="p" data-a="log" data-i="${id}">${r ? 'Editar registro' : 'Registrar'}</button>${r ? '' : `<button data-a="nohecha" data-i="${id}">No la hice</button>`}` : ''}<button data-a="cierra">Cerrar</button></div>${!r && libres.length && s.tipo !== 'carrera' ? `<div><p><strong>Mover a otro día de la semana</strong></p><div class="ops">${libres.map(d => `<button data-a="mueve" data-i="${id}" data-d="${iso(d)}">${D[ds(d)]} ${fx(iso(d))}</button>`).join('')}</div></div>` : ''}</div>`);
+  abre(`<div class="pila"><p class="soft">${DL[ds(s.d)]} ${fx(s.fecha, 1)}${s.movida ? ', movida' : ''}</p>${fichaSesion(s, r)}${vFuerza(s, efectiva(s).s)}<div class="fila">${s.d <= hoy() ? `<button class="p" data-a="log" data-i="${id}">${r ? 'Editar registro' : 'Registrar'}</button>${r ? '' : `<button data-a="nohecha" data-i="${id}">No la hice</button>`}` : ''}<button data-a="cierra">Cerrar</button></div>${!r && libres.length && s.tipo !== 'carrera' ? `<div><p><strong>Mover a otro día de la semana</strong></p><div class="ops">${libres.map(d => `<button data-a="mueve" data-i="${id}" data-d="${iso(d)}">${D[ds(d)]} ${fx(iso(d))}</button>`).join('')}</div></div>` : ''}</div>`);
 }
 function dLog(id, gid) {
   const g = gid && garmin[gid];
@@ -468,7 +493,7 @@ document.addEventListener('submit', async e => {
       let c; try { c = JSON.parse($('#copia').value); } catch { return aviso('Ese texto no es una copia válida.'); }
       const F = x => /^\d{4}-\d\d-\d\d$/.test(x), p = c?.perfil;
       const okP = p && F(p.fecha) && F(p.inicio) && [p.km, p.larga].every(Number.isFinite) && Array.isArray(p.dias) && p.dias.length >= 3 && p.dias.length <= 5 && p.dias.every(x => Number.isInteger(x) && x >= 0 && x < 7) && p.dias.includes(p.diaLargo);
-      const vale = { chequeos: (i, v) => F(i) && ESC.every(x => v[x[0]] >= 1 && v[x[0]] <= 5), sesiones: (i, v) => F(v.fecha) && Number.isFinite(v.km) && Number.isFinite(v.min), tests: (i, v) => F(v.fecha) && v.km > 0 && v.seg > 0, movs: (i, v) => F(i) && F(v.a), subidas: (i, v) => F(i) && F(v.f) && ['si', 'no'].includes(v.r) };
+      const vale = { chequeos: (i, v) => F(i) && ESC.every(x => v[x[0]] >= 1 && v[x[0]] <= 5), sesiones: (i, v) => F(v.fecha) && Number.isFinite(v.km) && Number.isFinite(v.min), tests: (i, v) => F(v.fecha) && v.km > 0 && v.seg > 0, movs: (i, v) => F(i) && F(v.a), subidas: (i, v) => F(i) && F(v.f) && ['si', 'no'].includes(v.r), fuerzas: (i, v) => F(i) && F(v.fecha) && v.rpe >= 1 && v.rpe <= 10 };
       const T = LISTAS.flatMap(l => Object.entries(c?.[l] || {}).map(([i, v]) => [l, i, v]));
       if (!okP || T.some(([l, i, v]) => !/^[\w-]{1,60}$/.test(i) || !v || typeof v !== 'object' || !vale[l](i, v))) return aviso('Ese texto no es una copia válida. No se ha traído nada.');
       aviso('Trayendo tus datos…');
@@ -540,6 +565,8 @@ document.addEventListener('click', async e => {
   if (a === 'fecha') { $('#fecha').value = borr.fecha = i; $('#provisional').checked = borr.provisional = true; }
   if (a === 'original') { const c = datos.chequeos[HOY()]; intenta(() => guardar('chequeos', HOY(), { ...c, original: !c.original })); }
   if (a === 'rechequeo') { const c = datos.chequeos[HOY()]; await intenta(() => borrar('chequeos', HOY())); borr = { ...borr, ...c }; pinta(true); }
+  if (a === 'fz') { if (await intenta(() => guardar('fuerzas', i, { fecha: i, rpe: +b.dataset.r }), 'Fuerza anotada.') && dlg.open) dlg.close(); }
+  if (a === 'fzQuita') { if (await intenta(() => borrar('fuerzas', i), 'Registro de fuerza borrado.') && dlg.open) dlg.close(); }
   if (a === 'subeSi' || a === 'subeNo') intenta(() => guardar('subidas', i, { r: a === 'subeSi' ? 'si' : 'no', f: HOY() }), a === 'subeSi' ? 'Nivel subido desde la semana que viene.' : 'El plan sigue como estaba.');
   if (a === 'nohecha') { const s = todas().find(x => x.id === i), ef = efectiva(s).s; if (await intenta(() => guardar('sesiones', i, { fecha: s.fecha, km: 0, min: 0, rpe: 0, hecho: false, tipo: s.tipo, kmPlan: ef.km }), 'Anotado. No hace falta recuperarla.')) dlg.close(); }
   if (a === 'bravo') { const id = `${i}_${yo}`; if (muro.bravos[id]) intenta(() => nube.quita(enMuro('bravos/' + id))); else intenta(() => nube.pon(enMuro('bravos/' + id), { autor: yo, acto: i, ts: Date.now() })); }

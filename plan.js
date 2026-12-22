@@ -146,7 +146,10 @@ const Plan = (() => {
         if (k === 2) Lk = Math.min(20, Lk); if (k === 1) Lk = Math.min(12, Lk);
         const dL = L + dl, topL = tope(dL);
         const larga = redondo(Math.min(Math.max(2, Lk), topL)), resto = Math.max(0, V - larga) / (n - 1);
-        let fuerza = 0;
+        // Dos días de fuerza lo más separados posible; nunca la víspera de la tirada larga ni en las dos últimas semanas.
+        let apto = k > 2 ? perfil.dias.filter(d => d !== dl && (d + 1) % 7 !== dl) : [];
+        if (apto.length > 2) apto = apto.filter(d => d !== (dl + 1) % 7);
+        const par = apto.length < 2 || k <= 6 ? apto.slice(-1) : [apto[0], apto.at(-1)], letra = d => !par.includes(d) ? '' : par.length > 1 ? 'AB'[par.indexOf(d)] : 'AB'[w % 2];
         for (const d of perfil.dias) {
           const D = L + d, top = tope(D);
           if (d === dl) {
@@ -164,7 +167,7 @@ const Plan = (() => {
               else if (ev === 'control' || ev === 'test') s = { ...s, tipo: 'control', nombre: 'Control suave', que: 'Rodaje suave por tu recorrido de siempre, con el mismo esfuerzo percibido. Compararemos el ritmo.' };
               else if (!descarga && !caminar) { const q = calidad(f, w, km); s = { ...s, tipo: 'calidad', nombre: q[0], que: q[1], rpe: q[2] }; }
             }
-            if (k > 2 && fuerza < 2 && (d + 1) % 7 !== dl) { fuerza++; s.fuerza = true; }
+            s.fuerza = letra(d);
             S.push(s);
           }
         }
@@ -174,6 +177,7 @@ const Plan = (() => {
         const id = iso(s.d), a = datos.movs?.[id]?.a;
         return { ...s, id, fecha: a || id, d: a ? dia(a) : s.d, movida: !!a };
       }).sort((a, b) => a.d - b.d);
+      for (const s of sesiones) if (s.fuerza && sesiones.some(x => x.d === s.d + 1 && ['larga', 'hito', 'carrera'].includes(x.tipo))) s.fuerza = '';
       // Lo previsto de hoy en adelante alimenta el tope de las semanas siguientes.
       for (const s of sesiones) if (s.d >= HOY && !datos.sesiones[s.id] && s.tipo !== 'carrera') hist.push([s.d, s.km]);
       const sem = { w, k, ini: iso(L), fase: f, descarga, ev, juicio, sesiones, km: +sesiones.reduce((a, s) => a + s.km, 0).toFixed(1) };
@@ -184,11 +188,27 @@ const Plan = (() => {
     return { semanas, K, maxLarga };
   }
 
+  // Fuerza: el nivel depende de lo hecho, no del calendario. 0 aprender, 1 ganar fuerza, 2 saltos suaves.
+  function nivelFuerza(datos, D) {
+    const R = Object.values(datos.fuerzas || {}).filter(r => dia(r.fecha) < D).sort((a, b) => a.fecha < b.fecha ? -1 : 1), u = R.slice(-3);
+    if (R.length < 8 || R.filter(r => D - dia(r.fecha) <= 42).length < 2) return 0;
+    const duro = u.filter(r => r.rpe >= 7.5).length >= 2;
+    const molesta = Object.entries(datos.chequeos).some(([f, c]) => D - dia(f) >= 0 && D - dia(f) <= 14 && (c.dolor !== 'no' || c.alarma));
+    if (R.length >= 20 && !molesta && u.every(r => r.rpe < 7.5)) return 2;
+    return R.length >= 20 || !duro ? 1 : 0;
+  }
+  // Qué toca en una sesión con fuerza: etapa y si va la versión corta
+  function fuerza(s, sem, datos) {
+    if (!s.fuerza || s.tipo === 'descanso') return null;
+    const n = nivelFuerza(datos, s.d), mantiene = sem.k <= 17 && n > 0;
+    return { v: s.fuerza, etapa: mantiene ? 'mantener' : ['aprender', 'fuerza', 'saltos'][n], corta: mantiene || sem.descarga };
+  }
+
   // Ajuste del día según cómo te sientes
   function ajusta(s, c) {
     const F = fisico(c), M = mental(c), o = { ...s };
     const res = (nivel, titulo, por, cambio = {}, forzado = false) => ({ nivel, titulo, por, forzado, F, M, sesion: { ...o, ...cambio } });
-    const suave = (x, que, fuerza = false) => ({ sinRitmo: true, fuerza, tipo: 'rodaje', nombre: 'Rodaje suave', km: redondo(Math.max(1.5, s.km * x)), rpe: '3–4', que });
+    const suave = (x, que, fuerza = '') => ({ sinRitmo: true, fuerza, tipo: 'rodaje', nombre: 'Rodaje suave', km: redondo(Math.max(1.5, s.km * x)), rpe: '3–4', que });
     const paro = que => ({ tipo: 'descanso', nombre: 'Descanso', km: 0, rpe: '', que });
     if (c.alarma) return res('alto', 'Hoy no se entrena', 'Fiebre, dolor en el pecho, mareo o falta de aire anormal no se entrenan. Consulta a un médico antes de volver. Si el dolor en el pecho o la falta de aire son intensos o están ocurriendo ahora, llama al 112.', paro('Descansa y busca atención médica.'), true);
     if (c.dolor === 'cambia') return res('alto', 'Hoy no se corre', 'Un dolor que te cambia la zancada puede acabar en lesión. Si sigue dentro de unos días, consulta a un fisio o a un médico.', paro('Si no duele, puedes caminar, nadar o pedalear suave.'), true);
@@ -202,5 +222,5 @@ const Plan = (() => {
   }
 
   const riegel = (seg, d1, d2, e = 1.06) => seg * Math.pow(d2 / d1, e);
-  return { dia, iso, ds, lunes, hoy, media, genera, propone, ajusta, valora, fisico, mental, largaReciente, riegel, TOPE };
+  return { dia, iso, ds, lunes, hoy, media, genera, propone, fuerza, ajusta, valora, fisico, mental, largaReciente, riegel, TOPE };
 })();

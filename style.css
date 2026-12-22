@@ -40,6 +40,8 @@ fieldset{border:0;padding:0;margin:0}
 .esc label:has(:focus-visible),.ops label:has(:focus-visible){outline:3px solid var(--hot);outline-offset:2px}
 .caras{grid-template-columns:repeat(3,minmax(0,1fr))}
 .caras label{padding:10px 4px;gap:2px}
+.caras button{display:grid;place-items:center;gap:2px;padding:10px 4px;text-align:center}
+.fz{margin:0;padding-left:22px;display:grid;gap:10px}
 .emo{font-size:34px;line-height:1.15}
 .caras small{font-size:13px;line-height:1.25}
 .ext{display:flex;justify-content:space-between;font-size:14px;color:var(--soft);margin-top:3px}
