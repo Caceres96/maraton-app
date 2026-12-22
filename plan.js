@@ -11,6 +11,7 @@ const Plan = (() => {
   const redondo = x => +(x < 10 ? abajo(x, .1) : abajo(x, .5)).toFixed(1);
 
   const TOPE = 1.10;        // sobre la carrera más larga de los últimos 30 días
+  const SUBE = 1.08, MAX_SUBE = 3; // cada subida aceptada adelanta la curva un 8 %; tres como mucho por plan
   const MIN_LARGA = 2;      // km de partida para quien empieza de cero
   const PICO = { 3: 50, 4: 58, 5: 68 };
   const CUOTA = { 3: .5, 4: .42, 5: .38 }, CUOTA_M = { 3: .62, 4: .55, 5: .48 }, CUOTA_H = { 3: .55, 4: .48, 5: .42 };
@@ -80,6 +81,27 @@ const Plan = (() => {
     return v.length ? Math.max(...v) : 0;
   }
 
+  // Lunes de las semanas en que se aceptó subir. Cambiar el perfil empieza un plan nuevo y las deja sin efecto.
+  const subidas = (perfil, datos) => Object.entries(datos.subidas || {}).filter(([, v]) => v.r === 'si' && v.f > perfil.inicio).map(e => e[0]).sort().slice(0, MAX_SUBE);
+
+  // ¿Toca proponer una subida? Tres semanas seguidas cumplidas, fáciles y con buenos chequeos. Solo propone: decide la persona.
+  function propone(perfil, datos, HOY = hoy()) {
+    const { semanas } = genera(perfil, datos, HOY), L = lunes(HOY), w = semanas.findIndex(s => dia(s.ini) === L), id = iso(L);
+    if (w < 3 || semanas[w].k <= 18 || !perfil.seguido && w < CAMINA.length || subidas(perfil, datos).length >= MAX_SUBE) return null;
+    if (Object.entries(datos.subidas || {}).some(([i, v]) => v.f > perfil.inicio && L - dia(i) < 28)) return null;
+    const tres = semanas.slice(w - 3, w), de = (o, f) => Object.entries(o).filter(([i, r]) => { const d = dia(f(i, r)); return d >= L - 21 && d <= HOY; }).map(e => e[1]);
+    if (tres.some(s => s.sesiones.length < 2)) return null;
+    const v = tres.map(s => valora(s, datos));
+    if (v.some(x => x.d !== 'avanza' || x.cumplido < .9 || x.esfuerzo === null)) return null;
+    const S = de(datos.sesiones, (i, r) => r.fecha).filter(r => r.hecho && ['rodaje', 'control', 'larga'].includes(r.tipo) && r.rpe);
+    if (S.some(r => r.rpe >= 7.5) || S.filter(r => r.rpe < 5).length < S.length * .8) return null;
+    const C = de(datos.chequeos, i => i);
+    if (C.length < 6 || C.some(c => c.dolor !== 'no' || c.alarma || fisico(c) < 3 || mental(c) < 2.5) || media(C.map(fisico)) < 3.5 || media(C.map(mental)) < 3.5) return null;
+    const con = genera(perfil, { ...datos, subidas: { ...datos.subidas, [id]: { r: 'si', f: iso(HOY) } } }, HOY).semanas;
+    const n = semanas.findIndex((s, i) => i > w && i <= w + 4 && con[i].km - s.km >= 1);
+    return n < 0 ? null : { id, ini: semanas[n].ini, antes: semanas[n].km, luego: con[n].km };
+  }
+
   function genera(perfil, datos, HOY = hoy()) {
     const ini0 = dia(perfil.inicio), L0 = lunes(ini0), carrera = dia(perfil.fecha), K = (lunes(carrera) - L0) / 7, E = extra(K);
     const n = perfil.dias.length, s0 = Math.max(perfil.km, n * 2), P = Math.max(PICO[n], s0 * 1.05);
@@ -96,12 +118,14 @@ const Plan = (() => {
     };
     const dl = perfil.diaLargo, dist = d => Math.min((d - dl + 7) % 7, (dl - d + 7) % 7);
     const cand = perfil.dias.filter(d => d !== dl && dist(d) >= 2).sort((a, b) => dist(b) - dist(a) || a - b)[0];
-    const semanas = []; let ref = s0, previa = null;
+    const sub = subidas(perfil, datos).map(dia), semanas = []; let ref = s0, previa = null;
 
     for (let w = 0; w <= K; w++) {
       const k = K - w, L = L0 + w * 7, f = fase(k, E), descarga = w > 0 && k > 2 && k % 4 === 2;
       const juicio = previa ? (L <= HOY ? valora(previa, datos) : { d: 'avanza', por: 'Previsión: se ajustará con lo que registres.', prevision: true }) : { d: 'avanza', por: 'Primera semana: partimos de tu nivel actual.' };
-      const obj = interpola(k, vol);
+      // La subida adelanta la curva, pero no el máximo final ni el tope de aumento semanal.
+      const x = SUBE ** sub.filter(d => d < L).length, o0 = interpola(k, vol), obj = Math.min(o0 * x, Math.max(P, o0)), l1 = interpola(k, lar);
+      if (juicio.d === 'avanza' && sub.includes(L - 7)) juicio.por = 'Subes un poco de nivel, como elegiste. ' + juicio.por;
       if (juicio.d === 'baja') ref = Math.max(n * 2, ref * .8);
       let carga = !w || juicio.d !== 'avanza' ? Math.min(obj, ref) : Math.min(obj, Math.max(ref * 1.1, ref + 1));
       if (!w) carga = s0;
@@ -118,7 +142,7 @@ const Plan = (() => {
         S.push({ d: carrera, tipo: 'carrera', km: 42.2, nombre: perfil.carrera || 'Maratón', que: 'Sal más lento de lo que te pide el cuerpo. Hasta el km 30 deberías poder hablar a ratos.', rpe: '' });
       } else {
         const cuota = (f === 'Maratón' ? CUOTA_M : f === 'Media maratón' || f === 'Consolidación' ? CUOTA_H : CUOTA)[n];
-        let Lk = Math.min(interpola(k, lar) * (descarga ? .8 : 1), Math.max(V * cuota, V / n));
+        let Lk = Math.min(Math.min(l1 * x, Math.max(31, l1)) * (descarga ? .8 : 1), Math.max(V * cuota, V / n));
         if (k === 2) Lk = Math.min(20, Lk); if (k === 1) Lk = Math.min(12, Lk);
         const dL = L + dl, topL = tope(dL);
         const larga = redondo(Math.min(Math.max(2, Lk), topL)), resto = Math.max(0, V - larga) / (n - 1);
@@ -178,5 +202,5 @@ const Plan = (() => {
   }
 
   const riegel = (seg, d1, d2, e = 1.06) => seg * Math.pow(d2 / d1, e);
-  return { dia, iso, ds, lunes, hoy, media, genera, ajusta, valora, fisico, mental, largaReciente, riegel, TOPE };
+  return { dia, iso, ds, lunes, hoy, media, genera, propone, ajusta, valora, fisico, mental, largaReciente, riegel, TOPE };
 })();

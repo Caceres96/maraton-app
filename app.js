@@ -14,9 +14,9 @@ const hms = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.f
 const hm = s => { const m = Math.round(s / 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
 const ritmo = s => hms(s) + '/km';
 
-const datos = { perfil: null, chequeos: {}, sesiones: {}, tests: {}, movs: {} };
+const datos = { perfil: null, chequeos: {}, sesiones: {}, tests: {}, movs: {}, subidas: {} };
 let borr = {}, plan = null, rehacer = false, listo = false, pend = false;
-const LISTAS = ['chequeos', 'sesiones', 'tests', 'movs'];
+const LISTAS = ['chequeos', 'sesiones', 'tests', 'movs', 'subidas'];
 const limpio = o => JSON.parse(JSON.stringify(o));
 
 /* ---------- Datos en la nube ---------- */
@@ -261,6 +261,11 @@ function chequeoForm() {
 }
 
 /* ---------- Vistas ---------- */
+function vSubida() {
+  const p = Plan.propone(datos.perfil, datos), i = iso(lunes(hoy())), v = datos.subidas[i];
+  if (v?.r === 'si' && v.f > datos.perfil.inicio) return `<div class="panel pila"><p><strong>Has subido un poco de nivel.</strong> Se nota a partir de la semana que viene.</p><div><button class="txt" data-a="subeNo" data-i="${i}">Deshacer</button></div></div>`;
+  return p ? `<div class="res mente pila"><h2>Te está resultando fácil 🙂</h2><p>Llevas tres semanas cumpliendo, con carreras fáciles y buenos chequeos. ¿Subimos un poco? La semana del ${fx(p.ini)} pasaría de ${num(p.antes)} a ${num(p.luego)} km.</p><p class="soft">La tirada larga mantiene su tope del 10 %. Si después te cuesta, el plan vuelve a frenarse.</p><div class="fila"><button class="p" data-a="subeSi" data-i="${p.id}">Subir un poco</button><button data-a="subeNo" data-i="${p.id}">Seguir igual</button></div></div>` : '';
+}
 function vHoy() {
   const H = hoy(), falta = dia(datos.perfil.fecha) - H, S = semActual();
   const hero = `<section class="hero"><h1>${falta > 0 ? `Faltan ${falta} días` : falta === 0 ? 'Hoy corres tu maratón' : 'Tu maratón ya pasó'}</h1><p>${esc(datos.perfil.carrera || 'Maratón')}, ${fx(datos.perfil.fecha, 1)}${datos.perfil.provisional ? ' (fecha provisional)' : ''}</p><svg id="terreno" role="img" aria-label="Kilómetros previstos por semana hasta el maratón"></svg><p class="lee" id="terLee"></p></section>`;
@@ -277,7 +282,7 @@ function vHoy() {
     const p = todas().find(x => x.d > H && !datos.sesiones[x.id]);
     izq = `<div class="pila"><h2>Hoy descansas</h2><p>El descanso también forma parte del plan.${p ? ` Próxima sesión: ${esc(p.nombre).toLowerCase()} de ${num(p.km)} km, el ${DL[ds(p.d)].toLowerCase()} ${fx(p.fecha)}.` : ''}</p><div class="fila"><button data-a="extra">Registrar una carrera</button></div></div>` + (c ? `<div class="panel"><p>Chequeo hecho. Físico ${num(fisico(c))} de 5, mental ${num(mental(c))} de 5. Contará para ajustar la semana que viene.</p><button class="txt" data-a="rechequeo">Repetir chequeo</button></div>` : `<details><summary><span>Hacer el chequeo de hoy</span></summary>${chequeoForm()}</details>`);
   }
-  izq = vGarmin() + izq;
+  izq = vGarmin() + vSubida() + izq;
   const J = { avanza: 'Avanza', mantiene: 'Se mantiene', baja: 'Baja' }[S.juicio.d], L0 = dia(S.ini);
   const tira = D.map((n, i) => { const x = S.sesiones.find(q => q.d === L0 + i), y = x && datos.sesiones[x.id]; return `<button ${x ? `data-a="ses" data-i="${x.id}"` : 'disabled'} class="${L0 + i === H ? 'hoy ' : ''}${y?.hecho ? 'ok' : ''}" aria-label="${DL[i]}: ${x ? esc(x.nombre) + ', ' + num(x.km) + ' km' + (y?.hecho ? ', hecha' : '') : 'descanso'}">${n}<b>${x ? num(x.km) : '·'}</b>${y ? (y.hecho ? 'hecha' : 'no') : x ? 'km' : ''}</button>`; }).join('');
   const EV = { test: 'Esta semana toca test. Es tu evaluación para medir la mejora.', control: 'Esta semana toca control suave: mismo recorrido y mismo esfuerzo que otras veces.', hito: 'Esta semana hay una prueba larga: mide dónde estás.' }[S.ev];
@@ -463,7 +468,7 @@ document.addEventListener('submit', async e => {
       let c; try { c = JSON.parse($('#copia').value); } catch { return aviso('Ese texto no es una copia válida.'); }
       const F = x => /^\d{4}-\d\d-\d\d$/.test(x), p = c?.perfil;
       const okP = p && F(p.fecha) && F(p.inicio) && [p.km, p.larga].every(Number.isFinite) && Array.isArray(p.dias) && p.dias.length >= 3 && p.dias.length <= 5 && p.dias.every(x => Number.isInteger(x) && x >= 0 && x < 7) && p.dias.includes(p.diaLargo);
-      const vale = { chequeos: (i, v) => F(i) && ESC.every(x => v[x[0]] >= 1 && v[x[0]] <= 5), sesiones: (i, v) => F(v.fecha) && Number.isFinite(v.km) && Number.isFinite(v.min), tests: (i, v) => F(v.fecha) && v.km > 0 && v.seg > 0, movs: (i, v) => F(i) && F(v.a) };
+      const vale = { chequeos: (i, v) => F(i) && ESC.every(x => v[x[0]] >= 1 && v[x[0]] <= 5), sesiones: (i, v) => F(v.fecha) && Number.isFinite(v.km) && Number.isFinite(v.min), tests: (i, v) => F(v.fecha) && v.km > 0 && v.seg > 0, movs: (i, v) => F(i) && F(v.a), subidas: (i, v) => F(i) && F(v.f) && ['si', 'no'].includes(v.r) };
       const T = LISTAS.flatMap(l => Object.entries(c?.[l] || {}).map(([i, v]) => [l, i, v]));
       if (!okP || T.some(([l, i, v]) => !/^[\w-]{1,60}$/.test(i) || !v || typeof v !== 'object' || !vale[l](i, v))) return aviso('Ese texto no es una copia válida. No se ha traído nada.');
       aviso('Trayendo tus datos…');
@@ -535,6 +540,7 @@ document.addEventListener('click', async e => {
   if (a === 'fecha') { $('#fecha').value = borr.fecha = i; $('#provisional').checked = borr.provisional = true; }
   if (a === 'original') { const c = datos.chequeos[HOY()]; intenta(() => guardar('chequeos', HOY(), { ...c, original: !c.original })); }
   if (a === 'rechequeo') { const c = datos.chequeos[HOY()]; await intenta(() => borrar('chequeos', HOY())); borr = { ...borr, ...c }; pinta(true); }
+  if (a === 'subeSi' || a === 'subeNo') intenta(() => guardar('subidas', i, { r: a === 'subeSi' ? 'si' : 'no', f: HOY() }), a === 'subeSi' ? 'Nivel subido desde la semana que viene.' : 'El plan sigue como estaba.');
   if (a === 'nohecha') { const s = todas().find(x => x.id === i), ef = efectiva(s).s; if (await intenta(() => guardar('sesiones', i, { fecha: s.fecha, km: 0, min: 0, rpe: 0, hecho: false, tipo: s.tipo, kmPlan: ef.km }), 'Anotado. No hace falta recuperarla.')) dlg.close(); }
   if (a === 'bravo') { const id = `${i}_${yo}`; if (muro.bravos[id]) intenta(() => nube.quita(enMuro('bravos/' + id))); else intenta(() => nube.pon(enMuro('bravos/' + id), { autor: yo, acto: i, ts: Date.now() })); }
   if (a === 'quitaCom') { if (b.dataset.ok) intenta(() => nube.quita(enMuro('comentarios/' + i)), 'Comentario borrado.'); else { b.dataset.ok = 1; b.textContent = '¿Seguro? Borrar'; } }
