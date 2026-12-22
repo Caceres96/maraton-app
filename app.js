@@ -241,10 +241,14 @@ const rutas = { l: null, o: null };
 const verRuta = k => rutas[k] ? casilla(k + 'Ruta', 'Mostrar el recorrido: solo el dibujo, sin mapa ni lugar, y sin los primeros y últimos 200 m', false) + trazo(rutas[k]) : '';
 const deReloj = id => `<details id="d-${id}"><summary><span>Importar de Garmin u otro reloj</span></summary><div class="pila" style="padding-bottom:16px"><label for="${id}">Archivo de la actividad<input type="file" id="${id}" data-f></label><p class="soft">En Garmin Connect, desde el ordenador: abre la actividad, rueda dentada, Exportar original o TCX. También vale GPX. El archivo no se sube: se copian la fecha, la distancia y el tiempo. El recorrido, solo si marcas la casilla.</p><p class="leido" role="status" style="font-weight:600" hidden></p></div></details>`;
 const casilla = (n, t, d) => `<label class="chk" for="${n}"><input type="checkbox" id="${n}" name="${n}" ${val(n, d) ? 'checked' : ''}><span>${t}</span></label>`;
+// Esfuerzo en tres caritas. Se guarda como 3, 6 o 9 sobre 10, para que el plan y los registros antiguos (1–10) sigan valiendo.
+const CARAS = [[3, '🙂', 'Fácil', 'podía hablar'], [6, '😐', 'Más o menos', 'frases cortas'], [9, '😓', 'Sudor', 'casi sin aliento']];
+const carita = x => { const v = String(x).split('–').map(Number), m = v.reduce((a, b) => a + b, 0) / v.length; return CARAS[m < 5 ? 0 : m < 7.5 ? 1 : 2]; };
+const caraTxt = x => `<span aria-hidden="true">${carita(x)[1]}</span> ${carita(x)[2].toLowerCase()}`;
 const ESC = [['energia', 'Energía', 'Agotado', 'Lleno'], ['sueno', 'Sueño de anoche', 'Muy malo', 'Muy bueno'], ['piernas', 'Piernas', 'Muy cargadas', 'Frescas'], ['animo', 'Ánimo', 'Muy bajo', 'Muy bueno'], ['calma', 'Calma', 'Muy estresado', 'Tranquilo'], ['ganas', 'Ganas de entrenar', 'Ninguna', 'Muchas']];
 
 function fichaSesion(s, r) {
-  return `<h3>${esc(s.nombre)}</h3>${s.km ? `<div class="grande">${num(s.km)} <small>km</small></div>` : ''}<p>${esc(s.que)}</p>${s.rpe ? `<p class="soft">Esfuerzo ${s.rpe} de 10. ${s.sinRitmo ? 'Hoy, sin ritmo objetivo.' : rTxt(s.tipo)}</p>` : ''}${s.fuerza && s.tipo !== 'descanso' ? '<p class="soft">Después, 15–20 min de fuerza: sentadillas, zancadas, gemelos y plancha.</p>' : ''}${r ? `<p><strong>${r.hecho ? `Hecho: ${num(r.km)} km en ${hms(r.min * 60)}, esfuerzo ${r.rpe}.` : 'Marcada como no hecha.'}</strong></p>` : ''}`;
+  return `<h3>${esc(s.nombre)}</h3>${s.km ? `<div class="grande">${num(s.km)} <small>km</small></div>` : ''}<p>${esc(s.que)}</p>${s.rpe ? `<p class="soft">Esfuerzo previsto: ${caraTxt(s.rpe)}. ${s.sinRitmo ? 'Hoy, sin ritmo objetivo.' : rTxt(s.tipo)}</p>` : ''}${s.fuerza && s.tipo !== 'descanso' ? '<p class="soft">Después, 15–20 min de fuerza: sentadillas, zancadas, gemelos y plancha.</p>' : ''}${r ? `<p><strong>${r.hecho ? `Hecho: ${num(r.km)} km en ${hms(r.min * 60)}, esfuerzo ${caraTxt(r.rpe)}.` : 'Marcada como no hecha.'}</strong></p>` : ''}`;
 }
 // Sesión que toca de verdad, tras el chequeo
 function efectiva(s) { const c = datos.chequeos[s.fecha]; if (!c) return { s, a: null }; const a = Plan.ajusta(s, c); return { a, s: c.original && !a.forzado ? s : a.sesion, orig: c.original && !a.forzado }; }
@@ -296,7 +300,7 @@ function vPlan() {
 const graf = (id, t, nota, ley = '') => `<div class="graf pila" id="${id}"><h3>${t}</h3>${ley}<svg role="img" aria-label="${t}"></svg><p class="lee"></p><p class="soft">${nota}</p></div>`;
 const vacio = (t, n) => `<div class="panel pila"><h3>${t}</h3><p class="soft">${n}</p></div>`;
 function serieAnimo() { const g = {}; for (const [f, c] of Object.entries(datos.chequeos)) (g[lunes(dia(f))] ??= []).push(c); return Object.entries(g).map(([x, a]) => ({ x: +x, F: media(a.map(fisico)), M: media(a.map(mental)) })).sort((a, b) => a.x - b.x); }
-function serieSuave() { const g = {}; for (const r of Object.values(datos.sesiones)) if (r.hecho && r.km && r.min && ['rodaje', 'control', 'larga'].includes(r.tipo) && r.rpe <= 4) (g[lunes(dia(r.fecha))] ??= []).push(r); return Object.entries(g).map(([x, a]) => ({ x: +x, v: a.reduce((s, r) => s + r.min, 0) * 60 / a.reduce((s, r) => s + r.km, 0) })).sort((a, b) => a.x - b.x); }
+function serieSuave() { const g = {}; for (const r of Object.values(datos.sesiones)) if (r.hecho && r.km && r.min && ['rodaje', 'control', 'larga'].includes(r.tipo) && r.rpe < 5) (g[lunes(dia(r.fecha))] ??= []).push(r); return Object.entries(g).map(([x, a]) => ({ x: +x, v: a.reduce((s, r) => s + r.min, 0) * 60 / a.reduce((s, r) => s + r.km, 0) })).sort((a, b) => a.x - b.x); }
 const semHechas = () => plan.semanas.filter(s => dia(s.ini) <= lunes(hoy()) && s.sesiones.length).slice(-16).map(s => ({ ini: s.ini, plan: s.km, hecho: kmSemana(s.ini) }));
 function vProgreso() {
   const T = tests(), u = T.at(-1), p = T[0], prox = plan.semanas.find(s => s.ev && dia(s.ini) + 6 >= hoy());
@@ -309,7 +313,7 @@ function vProgreso() {
   <section class="band"><div class="dos" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))">
   ${W.length ? graf('gKm', 'Kilómetros por semana', 'Cumplir la mayoría de las semanas importa más que clavar una.', '<div class="ley"><span><i style="background:var(--blue)"></i>Hechos</span><span><i style="background:var(--hot);height:4px;vertical-align:4px"></i>Previstos</span></div>') : ''}
   ${A.length ? graf('gAni', 'Estado físico y mental', 'Media semanal de tus chequeos, de 1 a 5.', '<div class="ley"><span><i style="background:var(--blue)"></i>Físico</span><span><i style="background:var(--hot)"></i>Mental</span></div>') : vacio('Estado físico y mental', 'Aparecerá con tu primer chequeo.')}
-  ${V.length ? graf('gSua', 'Ritmo en carreras suaves', 'Solo carreras con esfuerzo 4 o menos. Si baja con el mismo esfuerzo, tu resistencia mejora.') : vacio('Ritmo en carreras suaves', 'Aparecerá cuando registres carreras con esfuerzo 4 o menos.')}</div></section>
+  ${V.length ? graf('gSua', 'Ritmo en carreras suaves', 'Solo carreras marcadas 🙂. Si el ritmo baja y te sigue resultando fácil, tu resistencia mejora.') : vacio('Ritmo en carreras suaves', 'Aparecerá cuando registres carreras suaves marcadas 🙂.')}</div></section>
   ${T.length ? `<section class="band"><div class="pila"><h2>Evaluaciones</h2><div class="scroll"><table><thead><tr><th>Fecha</th><th>Prueba</th><th>5 km equiv.</th><th>Pulso</th><th>Confianza</th><th></th></tr></thead><tbody>${[...T].reverse().map(t => `<tr><td>${fx(t.fecha, 1)}</td><td>${num(t.km)} km en ${hms(t.seg)}</td><td>${hms(t.cinco)}</td><td>${esc(t.fc || '–')}</td><td>${t.conf ? t.conf + '/5' : '–'}</td><td><button class="txt" data-a="borraTest" data-i="${esc(t.id)}">Borrar</button></td></tr>`).join('')}</tbody></table></div></div></section>` : ''}`;
 }
 
@@ -347,10 +351,10 @@ function dLog(id, gid) {
   const g = gid && garmin[gid];
   const extra = id === 'nueva', r = datos.sesiones[id], s = todas().find(x => x.id === id), e = s && efectiva(s).s;
   const b = r?.hecho ? r : {}; borr.lFecha = r?.fecha || s?.fecha || ''; borr.lKm = b.km !== undefined ? num(b.km, 2) : ''; borr.lTiempo = b.min ? hms(b.min * 60) : ''; borr.lRpe = b.rpe || ''; borr.lNota = b.nota || '';
-  const conMuro = eqEstado === 'ok' && !muroMal, pub = r?.muro?.c === miEq?.codigo ? r.muro : null; borr.lMuro = r?.hecho ? !!pub : true; borr.lTxt = pub?.txt || ''; rutas.l = pub?.ruta || null; borr.lRuta = !!pub?.ruta;
+  const conMuro = eqEstado === 'ok' && !muroMal, pub = r?.muro && r.muro.c === miEq?.codigo ? r.muro : null; borr.lMuro = r?.hecho ? !!pub : true; borr.lTxt = pub?.txt || ''; rutas.l = pub?.ruta || null; borr.lRuta = !!pub?.ruta;
   if (g) { borr.lFecha = g.fecha; borr.lKm = num(g.km, 2); borr.lTiempo = hms(g.seg); borr.lMuro = false; rutas.l = g.ruta || null; }
   abre(`<form id="fLog" data-i="${esc(id)}" ${extra ? 'data-nueva="1"' : ''} ${g ? `data-g="${esc(gid)}"` : ''} class="pila"><h2>${extra ? 'Registrar una carrera' : 'Registrar ' + esc((s?.nombre || 'carrera').toLowerCase())}</h2>${e?.km ? `<p class="soft">Previsto: ${num(e.km)} km</p>` : ''}${g ? '<p class="soft">Datos de Garmin. Solo falta el esfuerzo.</p>' : deReloj('lArch')}<div class="campos">${campo('lFecha', 'Fecha', '', `type="date" max="${HOY()}"`, extra ? 'vacía = hoy' : '')}${campo('lKm', 'Distancia (km)', '', 'inputmode="decimal" required')}${campo('lTiempo', 'Tiempo', '', 'required placeholder="42:10"', 'min:seg')}</div>
-  <fieldset><legend>Esfuerzo percibido</legend><div class="esc">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<label><input type="radio" id="lRpe-${i}" name="lRpe" value="${i}" ${+borr.lRpe === i ? 'checked' : ''}>${i}</label>`).join('')}</div><div class="ext"><span>1, paseo</span><span>10, máximo</span></div></fieldset>
+  <fieldset><legend>¿Cuánto te costó?</legend><div class="esc caras">${CARAS.map(c => { const si = borr.lRpe && carita(borr.lRpe) === c; return `<label><input type="radio" id="lRpe-${c[0]}" name="lRpe" value="${si ? borr.lRpe : c[0]}" ${si ? 'checked' : ''}><span class="emo" aria-hidden="true">${c[1]}</span><strong>${c[2]}</strong><small>${c[3]}</small></label>`; }).join('')}</div></fieldset>
   ${conMuro ? `<div class="panel pila">${casilla('lMuro', 'Publicar en el muro del equipo: distancia, tiempo y ritmo')}${campo('lTxt', 'Cuéntalo al equipo', '', 'maxlength="280" autocomplete="off"', 'opcional')}<div class="pila verRuta">${verRuta('l')}</div></div>` : ''}
   <label for="lNota">Nota <span class="soft">opcional, solo la ves tú</span><textarea id="lNota" name="lNota" rows="2">${esc(borr.lNota)}</textarea></label><p id="fErr" role="alert" style="color:var(--hot);font-weight:600"></p><div class="fila"><button class="p">Guardar</button><button type="button" data-a="cierra">Cancelar</button>${r ? `<button type="button" class="mal" data-a="borraLog" data-i="${esc(id)}">Borrar registro</button>` : ''}</div></form>`);
 }
@@ -424,7 +428,7 @@ document.addEventListener('submit', async e => {
       const km = lee(d.lKm), s = seg(d.lTiempo), fe = d.lFecha || HOY(), id = f.dataset.i;
       if (!km || km <= 0 || km > 100) return err('Escribe la distancia en km.');
       if (!s || s / km < 150 || s / km > 1500) return err('Escribe el tiempo como minutos:segundos, por ejemplo 42:10.');
-      if (!d.lRpe) return err('Elige el esfuerzo percibido.');
+      if (!d.lRpe) return err('Elige una carita.');
       if (dia(fe) > hoy()) return err('La fecha no puede ser futura.');
       const ses = todas().find(x => x.id === id), ef = ses && efectiva(ses).s, ant = datos.sesiones[id], reg = { fecha: fe, km, min: +(s / 60).toFixed(2), rpe: +d.lRpe, nota: d.lNota.trim(), hecho: true, tipo: ant?.tipo || ef?.tipo || 'libre' };
       if (reg.tipo === 'descanso') reg.tipo = 'libre';
@@ -516,8 +520,8 @@ document.addEventListener('change', async e => {
   pon('lFecha', fe); pon('lKm', km); pon('lTiempo', hms(a.seg)); ponRuta('l');
   const igual = yaEsta(fe, a.km, f.dataset.i);
   // Si ese día había una sesión sin registrar, esta carrera es esa sesión.
-  if (f.dataset.nueva) { const s = todas().find(x => x.fecha === fe && !datos.sesiones[x.id]); f.dataset.i = s && !igual ? s.id : 'nueva'; if (s && !igual) return di(`${leido} Contará como tu sesión de ese día: ${s.nombre.toLowerCase()}. Elige el esfuerzo y guarda.`); }
-  di(leido + (igual ? ' Ojo: ya tienes una carrera igual ese día.' : ' Elige el esfuerzo y guarda.'));
+  if (f.dataset.nueva) { const s = todas().find(x => x.fecha === fe && !datos.sesiones[x.id]); f.dataset.i = s && !igual ? s.id : 'nueva'; if (s && !igual) return di(`${leido} Contará como tu sesión de ese día: ${s.nombre.toLowerCase()}. Elige una carita y guarda.`); }
+  di(leido + (igual ? ' Ojo: ya tienes una carrera igual ese día.' : ' Elige una carita y guarda.'));
 });
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const { a, i } = b.dataset;

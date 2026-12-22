@@ -66,7 +66,7 @@ const Plan = (() => {
     if (ch.length >= 2 && F < 2.5) return { ...r, d: 'baja', por: 'Tu estado físico medio fue bajo la semana pasada.' };
     if (c < .8) return { ...r, d: 'mantiene', por: `La semana pasada hiciste el ${pc} % de lo previsto.` };
     if (malos >= 2) return { ...r, d: 'mantiene', por: `Tuviste ${malos} días bajos la semana pasada, físicos o mentales.` };
-    if (e !== null && e > 5) return { ...r, d: 'mantiene', por: `Las carreras suaves te costaron ${e.toFixed(1).replace('.', ',')} de 10. Deberían quedarse en 3–4.` };
+    if (e !== null && e >= 5) return { ...r, d: 'mantiene', por: 'Las carreras suaves te costaron más de la cuenta. Deberían ser fáciles 🙂: si no puedes hablar, afloja.' };
     return { ...r, d: 'avanza', por: 'La semana pasada salió como estaba previsto.' };
   }
 
