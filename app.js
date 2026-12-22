@@ -259,13 +259,33 @@ const VID = {
   core0: ['EBwbagwN9HM', 'Abdomen para principiantes', '12 min', 'Si notas la zona lumbar, para y descansa.'],
   piernas: ['1rrYpnslXqI', 'Piernas y glúteos', '11 min', 'Sentadillas y zancadas. Cuando te resulte fácil, hazlo con una mochila cargada.'],
   gemelos: ['hzDjRsrP_Ig', 'Pantorrillas, solo hasta el minuto 11', '10 min', 'Para en el minuto 11, antes de la comba: los saltos vienen más adelante.', 680],
-  saltos: ['hzDjRsrP_Ig', 'Pantorrillas y comba, el vídeo entero', '17 min', 'La comba es la parte de saltos: bajitos y suaves. Si algo molesta, para.'],
+  saltos: ['hzDjRsrP_Ig', 'Pantorrillas y comba, el vídeo entero', '17 min', 'La comba es la parte de saltos: bajitos y suaves. Si no tienes, haz el mismo gesto sin ella. Si algo molesta, para.'],
   femorales: ['jzFXQvKc1ek', 'Femorales', '14 min', 'Sáltate el ejercicio en que hay que sujetar los pies si no tienes dónde o te cuesta.'],
   core: ['B2UK3aTTUQ0', 'Abdomen', '10 min', 'A tu ritmo: mejor pocas repeticiones bien hechas.'],
+  cuerpo0: ['1Ue8uT4lT30', 'Cuerpo entero para principiantes', '20 min', 'Ten una silla cerca para apoyarte en algunos ejercicios.'],
+  corto: ['yd5DLP_WwPk', 'Abdomen corto', '8 min', 'Sin material, en el suelo. Haz pausas cuando las necesites.'],
+  piernas2: ['SasACgGscHg', 'Piernas completas', '17 min', 'Sin pesas. Ten una silla para apoyarte.'],
+  plancha: ['73iMl00t5SY', 'Abdomen con planchas', '10 min', 'Sin material. Si te cuesta, apoya las rodillas.'],
+  reto: ['cfvGJm7tzMU', 'Reto de plancha', '10 min', 'Sin material. Es exigente: apoya las rodillas o para cuando pierdas la postura.'],
+  cuerpo1: ['mgmKXvfmCU4', 'Empezar de cero, cuerpo entero', '19 min', 'Sin material. A tu ritmo.'],
+  sentado: ['weTlqKiO7cA', 'Cardio sentado', '10 min', 'Solo necesitas una silla. Cuida las rodillas.'],
+  torso: ['hydNsnnOnow', 'Brazos, pecho y espalda', '23 min', 'Solo necesitas una silla firme. Es exigente: haz las flexiones con las rodillas apoyadas si te hace falta.'],
+  espalda: ['NyRSsVb9ydg', 'Espalda', '12 min', 'En el suelo. Ten una toalla a mano.'],
+  silla: ['vsKEyZSyPMQ', 'Fuerza y cardio en silla', '20 min', 'Una silla y unas mancuernas ligeras, o dos botellas de agua.'],
+  suave: ['9G_HpbziQW4', 'Cardio sin saltos', '16 min', 'Sin material.'],
   calienta: ['RtGwaCJEXOk', 'Calentamiento', '8 min', ''],
   estira: ['5RgiY6XoKeY', 'Estiramientos', '8 min', '']
 };
-const RUT = { aprender: { A: ['piernas0'], B: ['core0'] }, fuerza: { A: ['piernas', 'gemelos'], B: ['femorales', 'core'] }, saltos: { A: ['piernas', 'saltos'], B: ['femorales', 'core'] }, mantener: { A: ['piernas'], B: ['core'] } };
+// Cada letra tiene varias opciones que rotan por semanas. C es el día extra, sin correr y con poca carga de piernas.
+const RC = [['torso'], ['espalda', 'corto'], ['silla'], ['suave']], RB = [['femorales', 'core'], ['femorales', 'plancha'], ['femorales', 'reto']];
+const RUT = {
+  aprender: { A: [['piernas0'], ['cuerpo0']], B: [['core0'], ['corto']], C: [['cuerpo1'], ['sentado']] },
+  fuerza: { A: [['piernas', 'gemelos'], ['piernas2']], B: RB, C: RC },
+  saltos: { A: [['piernas', 'saltos']], B: RB, C: RC },
+  mantener: { A: [['piernas']], B: [['core'], ['corto'], ['plancha']], C: [['espalda'], ['sentado']] }
+};
+const semDe = d => plan.semanas.find(w => dia(w.ini) === lunes(d));
+const extraDe = w => w?.extra ? { id: 'c' + w.extra, fecha: w.extra, d: dia(w.extra), fuerza: 'C', tipo: 'extra' } : null;
 const ETAPA = { aprender: 'Etapa 1: aprender los movimientos.', fuerza: 'Etapa 2: ganar fuerza.', saltos: 'Etapa 3: fuerza con saltos suaves.', mantener: 'Mantener lo ganado, sin cansarte.' };
 const video = k => `<a href="https://www.youtube.com/watch?v=${VID[k][0]}" target="_blank" rel="noopener noreferrer">${VID[k][1]}</a>`;
 // Abrir en Brave: preferencia de este dispositivo, no de la cuenta. Un ordenador no tiene dirección para lanzarlo.
@@ -279,8 +299,11 @@ const enBrave = k => {
 const ajusteBrave = () => MOVIL ? `<h2>Vídeos de fuerza</h2><p>${conBrave ? 'Junto a cada vídeo verás «Abrir en Brave».' : 'Si tienes Brave instalado, puedes abrir los vídeos en él.'} <span class="soft">Solo cambia en este móvil.</span></p><div><button data-a="brave">${conBrave ? 'Quitar el botón de Brave' : 'Mostrar «Abrir en Brave»'}</button></div>` : '';
 function fuerzaDe(s, ef = s) {
   const c = datos.chequeos[s.fecha]; if (!s.fuerza || c && (c.dolor !== 'no' || c.alarma)) return null;
-  const f = Plan.fuerza(ef, plan.semanas.find(w => w.sesiones.some(x => x.id === s.id)), datos);
-  return f && { ...f, B: RUT[f.etapa][f.v].slice(0, f.corta ? 1 : 2) };
+  const C = s.fuerza === 'C', w = semDe(s.d); if (C && c && (fisico(c) < 3 || mental(c) < 2.5)) return null;
+  const f = Plan.fuerza(ef, w, datos); if (!f) return null;
+  // El extra cuenta solo semanas con extra: si no, la descarga, cada cuatro semanas, saltaría siempre el mismo vídeo.
+  const R = RUT[f.etapa][f.v], n = C ? plan.semanas.filter(x => x.w < w.w && !x.descarga).length : w.w;
+  return { ...f, B: R[n % R.length].slice(0, f.corta && !C ? 1 : 2) };
 }
 // El vídeo se abre en la ventana, no en la página: así no se corta cuando la app se actualiza.
 function dVideo(k, ses) {
@@ -296,12 +319,13 @@ function vOrden(s, e, r) {
 }
 function vFuerza(s, ef = s) {
   const hecha = datos.fuerzas[s.fecha], c = datos.chequeos[s.fecha];
-  if (hecha) return `<div class="panel pila"><p><strong>Fuerza hecha:</strong> ${caraTxt(hecha.rpe)}.</p><div><button class="txt" data-a="fzQuita" data-i="${esc(s.fecha)}">Borrar registro de fuerza</button></div></div>`;
+  const C = s.fuerza === 'C';
+  if (hecha) return `<div class="panel pila" id="fuerza"><p><strong>${C ? 'Día Chuy hecho' : 'Fuerza hecha'}:</strong> ${caraTxt(hecha.rpe)}.</p><div><button class="txt" data-a="fzQuita" data-i="${esc(s.fecha)}">Borrar registro de fuerza</button></div></div>`;
   if (!s.fuerza || s.d < hoy() - 6) return '';
   const f = fuerzaDe(s, ef);
   if (!f) return '<p class="soft">Hoy, sin fuerza: prioriza recuperarte.</p>';
   const futuro = s.d > hoy(), falta = s.d === hoy() && !c;
-  return `<div class="panel pila" id="fuerza"><h2>Fuerza: después de correr</h2><p>Primero corre, con las piernas frescas. Haz la fuerza justo al terminar o unas horas más tarde, pero el mismo día: así mañana descansas de verdad.</p>${falta ? '<p><strong>Antes, haz el chequeo.</strong> Si llegas cansado o con dolor, hoy no toca fuerza.</p>' : ''}${f.B.map((k, n) => `<div class="vid"><button data-a="video" data-i="${k}" data-s="${esc(s.id)}" aria-label="Ver el vídeo: ${VID[k][1]}"><img src="https://i.ytimg.com/vi/${VID[k][0]}/hqdefault.jpg" alt="" loading="lazy"><span class="play" aria-hidden="true">▶</span></button><div><strong>${f.B.length > 1 ? n + 1 + '. ' : ''}${VID[k][1]}</strong> · ${VID[k][2]}<br><span class="soft">${VID[k][3]}</span></div>${enBrave(k)}</div>`).join('')}<p class="soft">${ETAPA[f.etapa]} Si ya te has enfriado, empieza por el ${video('calienta').replace('>Cal', '>cal')}. Para si algo te duele.</p>${futuro || falta ? '' : `<div><p><strong>¿Hecha? Marca cuánto te costó</strong></p><div class="esc caras">${CARAS.map(x => `<button data-a="fz" data-i="${esc(s.fecha)}" data-r="${x[0]}"><span class="emo" aria-hidden="true">${x[1]}</span><strong>${x[2]}</strong></button>`).join('')}</div></div>`}</div>`;
+  return `<div class="panel pila" id="fuerza">${C ? `<h2>Día Chuy: solo ejercicio en casa</h2><p>Opcional y sin correr. Si prefieres descansar, no pierdes nada del plan.</p><div><button data-a="video" data-i="calienta" data-s="${esc(s.id)}">Primero, calienta: 8 min</button></div>` : '<h2>Fuerza: después de correr</h2><p>Primero corre, con las piernas frescas. Haz la fuerza justo al terminar o unas horas más tarde, pero el mismo día: así mañana descansas de verdad.</p>'}${falta ? '<p><strong>Antes, haz el chequeo.</strong> Si llegas cansado o con dolor, hoy no toca fuerza.</p>' : ''}${f.B.map((k, n) => `<div class="vid"><button data-a="video" data-i="${k}" data-s="${esc(s.id)}" aria-label="Ver el vídeo: ${VID[k][1]}"><img src="https://i.ytimg.com/vi/${VID[k][0]}/hqdefault.jpg" alt="" loading="lazy"><span class="play" aria-hidden="true">▶</span></button><div><strong>${f.B.length > 1 ? n + 1 + '. ' : ''}${VID[k][1]}</strong> · ${VID[k][2]}<br><span class="soft">${VID[k][3]}</span></div>${enBrave(k)}</div>`).join('')}<p class="soft">${C ? '' : `${ETAPA[f.etapa]} Si ya te has enfriado, empieza por el ${video('calienta').replace('>Cal', '>cal')}. `}Para si algo te duele.</p>${futuro || falta ? '' : `<div><p><strong>¿Hecha? Marca cuánto te costó</strong></p><div class="esc caras">${CARAS.map(x => `<button data-a="fz" data-i="${esc(s.fecha)}" data-v="${s.fuerza}" data-r="${x[0]}"><span class="emo" aria-hidden="true">${x[1]}</span><strong>${x[2]}</strong></button>`).join('')}</div></div>`}</div>`;
 }
 
 function chequeoForm() {
@@ -331,11 +355,12 @@ function vHoy() {
       : `<div class="pila">${fichaSesion(s)}<p class="soft">Es lo previsto. Haz el chequeo para ajustarlo a tu estado.</p></div>${chequeoForm()}${vFuerza(s)}`);
   } else {
     const p = todas().find(x => x.d > H && !datos.sesiones[x.id]);
-    izq = `<div class="pila"><h2>Hoy descansas</h2><p>El descanso también forma parte del plan.${p ? ` Próxima sesión: ${esc(p.nombre).toLowerCase()} de ${num(p.km)} km, el ${DL[ds(p.d)].toLowerCase()} ${fx(p.fecha)}.` : ''}</p><div class="fila"><button data-a="extra">Registrar una carrera</button></div><p class="soft">Opcional: ${video('estira').replace('>Est', '>est')} de Chuy Almada, 8 min.</p></div>` + (c ? `<div class="panel"><p>Chequeo hecho. Físico ${num(fisico(c))} de 5, mental ${num(mental(c))} de 5. Contará para ajustar la semana que viene.</p><button class="txt" data-a="rechequeo">Repetir chequeo</button></div>` : `<details><summary><span>Hacer el chequeo de hoy</span></summary>${chequeoForm()}</details>`);
+    const x = S.extra === f && extraDe(S);
+    izq = (x ? vFuerza(x) : '') + `<div class="pila"><h2>${x ? 'Hoy no corres' : 'Hoy descansas'}</h2><p>${x ? '' : 'El descanso también forma parte del plan.'}${p ? ` Próxima sesión: ${esc(p.nombre).toLowerCase()} de ${num(p.km)} km, el ${DL[ds(p.d)].toLowerCase()} ${fx(p.fecha)}.` : ''}</p><div class="fila"><button data-a="extra">Registrar una carrera</button></div><p class="soft">Opcional: ${video('estira').replace('>Est', '>est')} de Chuy Almada, 8 min.</p></div>` + (c ? `<div class="panel"><p>Chequeo hecho. Físico ${num(fisico(c))} de 5, mental ${num(mental(c))} de 5. Contará para ajustar la semana que viene.</p><button class="txt" data-a="rechequeo">Repetir chequeo</button></div>` : `<details${x ? ' open' : ''}><summary><span>Hacer el chequeo de hoy</span></summary>${chequeoForm()}</details>`);
   }
   izq = vGarmin() + vSubida() + izq;
   const J = { avanza: 'Avanza', mantiene: 'Se mantiene', baja: 'Baja' }[S.juicio.d], L0 = dia(S.ini);
-  const tira = D.map((n, i) => { const x = S.sesiones.find(q => q.d === L0 + i), y = x && datos.sesiones[x.id]; return `<button ${x ? `data-a="ses" data-i="${x.id}"` : 'disabled'} class="${L0 + i === H ? 'hoy ' : ''}${y?.hecho ? 'ok' : ''}" aria-label="${DL[i]}: ${x ? esc(x.nombre) + ', ' + num(x.km) + ' km' + (y?.hecho ? ', hecha' : '') : 'descanso'}">${n}<b>${x ? num(x.km) : '·'}</b>${y ? (y.hecho ? 'hecha' : 'no') : x ? 'km' : ''}</button>`; }).join('');
+  const tira = D.map((n, i) => { const g = S.extra && dia(S.extra) === L0 + i && !S.sesiones.some(q => q.d === L0 + i) && extraDe(S); if (g) { const h = datos.fuerzas[g.fecha]; return `<button data-a="ses" data-i="${g.id}" class="${L0 + i === H ? 'hoy ' : ''}${h ? 'ok' : ''}" aria-label="${DL[i]}: día Chuy, ${h ? 'hecho' : 'opcional'}">${n}<b>+</b>${h ? 'hecho' : 'Chuy'}</button>`; } const x = S.sesiones.find(q => q.d === L0 + i), y = x && datos.sesiones[x.id]; return `<button ${x ? `data-a="ses" data-i="${x.id}"` : 'disabled'} class="${L0 + i === H ? 'hoy ' : ''}${y?.hecho ? 'ok' : ''}" aria-label="${DL[i]}: ${x ? esc(x.nombre) + ', ' + num(x.km) + ' km' + (y?.hecho ? ', hecha' : '') : 'descanso'}">${n}<b>${x ? num(x.km) : '·'}</b>${y ? (y.hecho ? 'hecha' : 'no') : x ? 'km' : ''}</button>`; }).join('');
   const EV = { test: 'Esta semana toca test. Es tu evaluación para medir la mejora.', control: 'Esta semana toca control suave: mismo recorrido y mismo esfuerzo que otras veces.', hito: 'Esta semana hay una prueba larga: mide dónde estás.' }[S.ev];
   const rec = animos().filter(a => a.de !== yo && (a.para === yo || a.para === 'todos') && Date.now() - a.ts < 3 * 864e5)
     .concat(Object.values(muro.comentarios).filter(c => c.autor !== yo && muro.actos[c.acto]?.autor === yo && Date.now() - N(c.ts) < 3 * 864e5).map(c => ({ deN: nombreDe(c.autor), para: yo, ts: N(c.ts), txt: String(c.txt || '').slice(0, 280) }))).sort((a, b) => b.ts - a.ts).slice(0, 3);
@@ -344,12 +369,13 @@ function vHoy() {
 }
 
 const filaSes = x => { const r = datos.sesiones[x.id]; return `<li><button data-a="ses" data-i="${x.id}"><span class="soft">${D[ds(x.d)]} ${fx(x.fecha)}</span><span><strong>${esc(x.nombre)}</strong>${r ? (r.hecho ? ` · hechos ${num(r.km)} km` : ' · no hecha') : ''}${datos.fuerzas[x.fecha] ? ' · fuerza hecha' : x.fuerza ? ' <span class="soft">+ fuerza</span>' : ''}</span><span class="km">${num(x.km)} km</span></button></li>`; };
+const filaExtra = x => `<li><button data-a="ses" data-i="${x.id}"><span class="soft">${D[ds(x.d)]} ${fx(x.fecha)}</span><span><strong>Día Chuy</strong>${datos.fuerzas[x.fecha] ? ' · hecho' : ' <span class="soft">opcional</span>'}</span><span class="km"></span></button></li>`;
 function vPlan() {
   const act = lunes(hoy()), fs = []; plan.semanas.forEach(s => { if (fs.at(-1)?.f !== s.fase) fs.push({ f: s.fase, s: [] }); fs.at(-1).s.push(s); });
   const QUE = { Base: 'Crear el hábito y correr suave.', '10 km': 'Ganar velocidad con series cortas.', 'Media maratón': 'Sostener ritmos exigentes durante más tiempo.', 'Consolidación': 'Mantener la forma sin desgaste antes del bloque final.', 'Maratón': 'Tiradas largas y ritmo de carrera.', Afinamiento: 'Bajar la carga para llegar descansado.' };
   const ex = Object.entries(datos.sesiones).filter(([id]) => !todas().some(s => s.id === id)).sort((a, b) => a[1].fecha < b[1].fecha ? 1 : -1);
   return `<section class="band"><div class="pila"><h1>Plan</h1><p>${plan.K + 1} semanas. Las próximas son una previsión: cambian según lo que registres.</p>${plan.maxLarga < 25 ? `<p class="panel"><strong>Ojo:</strong> con tu ritmo actual, la tirada más larga antes de la carrera sería de ${num(plan.maxLarga)} km. Es poco para un maratón. Valora una fecha posterior o más días de entrenamiento.</p>` : `<p class="soft">Tirada más larga prevista: ${num(plan.maxLarga)} km.</p>`}</div></section>`
-    + fs.map(f => `<section class="band" style="padding-block:14px"><div><h2>${f.f}</h2><p class="soft" style="margin-bottom:10px">${QUE[f.f]} ${f.s.length === 1 ? '1 semana' : f.s.length + ' semanas'}.</p>${f.s.map(s => { const L = dia(s.ini), a = L === act; return `<details id="s${s.w}" ${a ? 'open' : ''}><summary><span>Semana ${s.w + 1} <span class="soft">${fx(s.ini, 1)}</span></span>${a ? '<span class="tag h">Actual</span>' : ''}${s.ev ? `<span class="tag b">${{ test: 'Test', control: 'Control', hito: 'Prueba' }[s.ev]}</span>` : ''}${s.descarga ? '<span class="soft">Descarga</span>' : ''}<span class="km">${L <= act ? num(kmSemana(s.ini)) + ' / ' : ''}${num(s.km)} km</span></summary><p class="soft" style="padding-bottom:8px">${esc(s.juicio.por)}</p><ul class="lista">${s.sesiones.map(filaSes).join('')}</ul></details>`; }).join('')}</div></section>`).join('')
+    + fs.map(f => `<section class="band" style="padding-block:14px"><div><h2>${f.f}</h2><p class="soft" style="margin-bottom:10px">${QUE[f.f]} ${f.s.length === 1 ? '1 semana' : f.s.length + ' semanas'}.</p>${f.s.map(s => { const L = dia(s.ini), a = L === act; return `<details id="s${s.w}" ${a ? 'open' : ''}><summary><span>Semana ${s.w + 1} <span class="soft">${fx(s.ini, 1)}</span></span>${a ? '<span class="tag h">Actual</span>' : ''}${s.ev ? `<span class="tag b">${{ test: 'Test', control: 'Control', hito: 'Prueba' }[s.ev]}</span>` : ''}${s.descarga ? '<span class="soft">Descarga</span>' : ''}<span class="km">${L <= act ? num(kmSemana(s.ini)) + ' / ' : ''}${num(s.km)} km</span></summary><p class="soft" style="padding-bottom:8px">${esc(s.juicio.por)}</p><ul class="lista">${[...s.sesiones, extraDe(s)].filter(Boolean).sort((a, b) => a.d - b.d).map(x => x.tipo === 'extra' ? filaExtra(x) : filaSes(x)).join('')}</ul></details>`; }).join('')}</div></section>`).join('')
     + `<section class="band"><div class="pila"><h2>Otras carreras</h2>${ex.length ? `<ul class="lista">${ex.map(([id, r]) => `<li><button data-a="log" data-i="${esc(id)}"><span class="soft">${fx(r.fecha)}</span><strong>${r.hecho ? 'Carrera' : 'No hecha'}</strong><span class="km">${num(r.km)} km</span></button></li>`).join('')}</ul>` : '<p class="soft">Aquí verás lo que corras fuera del plan.</p>'}<div><button data-a="extra">Registrar una carrera</button></div></div></section>`;
 }
 
@@ -399,6 +425,7 @@ const vAjustes = () => `<section class="band"><div class="pila"><h1>Ajustes</h1>
 /* ---------- Diálogos ---------- */
 function abre(h, ses) { dlg.innerHTML = `<button type="button" class="atras" data-a="${ses ? 'ses' : 'cierra'}" data-i="${esc(ses || '')}" aria-label="Volver">←</button>` + h; dlg.scrollTop = 0; if (!dlg.open) dlg.showModal(); }
 function dSesion(id) {
+  if (id[0] === 'c') { const x = extraDe(semDe(dia(id.slice(1)))); if (x?.id === id) abre(`<div class="pila"><p class="soft">${DL[ds(x.d)]} ${fx(x.fecha, 1)}</p>${vFuerza(x) || '<h2>Día Chuy</h2><p>Era opcional y ya pasó.</p>'}</div>`); return; }
   const s = todas().find(x => x.id === id), r = datos.sesiones[id]; if (!s) return;
   const L = lunes(dia(s.id)), ocup = plan.semanas.find(w => dia(w.ini) === L).sesiones.map(x => x.d), libres = [0, 1, 2, 3, 4, 5, 6].map(i => L + i).filter(d => !ocup.includes(d) && d >= hoy());
   abre(`<div class="pila"><p class="soft">${DL[ds(s.d)]} ${fx(s.fecha, 1)}${s.movida ? ', movida' : ''}</p>${fichaSesion(s, r)}${vFuerza(s, efectiva(s).s)}<div class="fila">${s.d <= hoy() ? `<button class="p" data-a="log" data-i="${id}">${r ? 'Editar registro' : 'Registrar'}</button>${r ? '' : `<button data-a="nohecha" data-i="${id}">No la hice</button>`}` : ''}</div>${!r && libres.length && s.tipo !== 'carrera' ? `<div><p><strong>Mover a otro día de la semana</strong></p><div class="ops">${libres.map(d => `<button data-a="mueve" data-i="${id}" data-d="${iso(d)}">${D[ds(d)]} ${fx(iso(d))}</button>`).join('')}</div></div>` : ''}</div>`);
@@ -594,7 +621,7 @@ document.addEventListener('click', async e => {
   if (a === 'video') dVideo(i, dlg.contains(b) && b.dataset.s);
   if (a === 'brave') { conBrave = !conBrave; try { localStorage.brave = conBrave ? '1' : ''; } catch { } pinta(true); aviso(conBrave ? 'Verás «Abrir en Brave» junto a cada vídeo.' : 'Botón de Brave quitado.'); }
   if (a === 'baja') $('#fuerza')?.scrollIntoView({ behavior: 'smooth' });
-  if (a === 'fz') { if (await intenta(() => guardar('fuerzas', i, { fecha: i, rpe: +b.dataset.r }), 'Fuerza anotada.') && dlg.open) dlg.close(); }
+  if (a === 'fz') { if (await intenta(() => guardar('fuerzas', i, { fecha: i, rpe: +b.dataset.r, v: b.dataset.v }), 'Fuerza anotada.') && dlg.open) dlg.close(); }
   if (a === 'fzQuita') { if (await intenta(() => borrar('fuerzas', i), 'Registro de fuerza borrado.') && dlg.open) dlg.close(); }
   if (a === 'subeSi' || a === 'subeNo') intenta(() => guardar('subidas', i, { r: a === 'subeSi' ? 'si' : 'no', f: HOY() }), a === 'subeSi' ? 'Nivel subido desde la semana que viene.' : 'El plan sigue como estaba.');
   if (a === 'nohecha') { const s = todas().find(x => x.id === i), ef = efectiva(s).s; if (await intenta(() => guardar('sesiones', i, { fecha: s.fecha, km: 0, min: 0, rpe: 0, hecho: false, tipo: s.tipo, kmPlan: ef.km }), 'Anotado. No hace falta recuperarla.')) dlg.close(); }

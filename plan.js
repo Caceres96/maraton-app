@@ -182,15 +182,29 @@ const Plan = (() => {
       for (const s of sesiones) if (s.d >= HOY && !datos.sesiones[s.id] && s.tipo !== 'carrera') hist.push([s.d, s.km]);
       const sem = { w, k, ini: iso(L), fase: f, descarga, ev, juicio, sesiones, km: +sesiones.reduce((a, s) => a + s.km, 0).toFixed(1) };
       if (ev === 'test' && !sesiones.some(s => s.tipo === 'test')) sem.ev = sesiones.some(s => s.tipo === 'control') ? 'control' : '';
+      sem.extra = diaExtra(sem, dl, ini0, datos);
       semanas.push(sem); previa = sem;
     }
     const maxLarga = Math.max(0, ...semanas.flatMap(s => s.sesiones).filter(s => s.tipo === 'larga').map(s => s.km));
     return { semanas, K, maxLarga };
   }
 
+  // Día opcional solo de fuerza, en un día sin carrera. Deja al menos otro de descanso total y nunca es víspera de tirada larga.
+  // No hay en semanas de descarga ni en las seis últimas. Si ya se hizo, se queda en el día en que se hizo.
+  function diaExtra(sem, dl, ini0, datos) {
+    const L = dia(sem.ini), hecho = Object.values(datos.fuerzas || {}).find(r => r.v === 'C' && lunes(dia(r.fecha)) === L);
+    if (hecho) return hecho.fecha;
+    if (sem.descarga || sem.k <= 6 || !sem.sesiones.length) return '';
+    const en = d => sem.sesiones.find(s => s.d === d), libres = [0, 1, 2, 3, 4, 5, 6].map(i => L + i).filter(d => !en(d));
+    if (libres.length < 2) return '';
+    const dura = s => s && ['larga', 'hito', 'carrera'].includes(s.tipo), pena = d => (dura(en(d - 1)) ? 2 : 0) + (['calidad', 'test'].includes(en(d + 1)?.tipo) ? 2 : 0) + (en(d - 1)?.fuerza ? 1 : 0) + (en(d + 1)?.fuerza ? 1 : 0);
+    const d = libres.filter(d => d >= ini0 && !dura(en(d + 1)) && (d + 1 - L !== 7 || dl !== 0)).sort((a, b) => pena(a) - pena(b) || a - b)[0];
+    return d === undefined ? '' : iso(d);
+  }
+
   // Fuerza: el nivel depende de lo hecho, no del calendario. 0 aprender, 1 ganar fuerza, 2 saltos suaves.
   function nivelFuerza(datos, D) {
-    const R = Object.values(datos.fuerzas || {}).filter(r => dia(r.fecha) < D).sort((a, b) => a.fecha < b.fecha ? -1 : 1), u = R.slice(-3);
+    const R = Object.values(datos.fuerzas || {}).filter(r => r.v !== 'C' && dia(r.fecha) < D).sort((a, b) => a.fecha < b.fecha ? -1 : 1), u = R.slice(-3);
     if (R.length < 8 || R.filter(r => D - dia(r.fecha) <= 42).length < 2) return 0;
     const duro = u.filter(r => r.rpe >= 7.5).length >= 2;
     const molesta = Object.entries(datos.chequeos).some(([f, c]) => D - dia(f) >= 0 && D - dia(f) <= 14 && (c.dolor !== 'no' || c.alarma));
