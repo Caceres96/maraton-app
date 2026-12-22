@@ -55,6 +55,7 @@ function conecta() {
   // Un perfil vacío que solo viene de la copia del móvil no significa que no exista.
   nube.oyeDoc(mio('datos/perfil'), (v, copia) => { if (!v && copia) return; if (listo && JSON.stringify(v) === JSON.stringify(datos.perfil)) return; datos.perfil = v; llega('perfil'); }, mal);
   for (const l of LISTAS) nube.oyeLista(mio(l), v => { datos[l] = v; llega(l); }, mal);
+  oyeGarmin();
   nube.oyeDoc(mio('datos/equipo'), (v, copia) => {
     if (!v && copia || eqEstado && v?.codigo === miEq?.codigo) return;
     oyeEq?.(); oyeEq = null; cierraMuro(); miEq = v; equipo = {}; eqEstado = v ? 'carga' : 'sin';
@@ -62,6 +63,17 @@ function conecta() {
     pinta();
   }, () => {});
 }
+
+/* ---------- Carreras que trae garmin/sincroniza.py ---------- */
+let garmin = {}, garminEst = null;
+function oyeGarmin() {
+  nube.oyeLista(mio('garmin'), v => { garmin = v; pinta(); }, () => {});
+  nube.oyeDoc(mio('datos/garmin'), v => { const antes = avisoGarmin(); garminEst = v; if (antes !== avisoGarmin() || location.hash === '#ajustes') pinta(); }, () => {});
+}
+const yaEsta = (fecha, km, salvo) => Object.entries(datos.sesiones).some(([i, r]) => i !== salvo && r.hecho && r.fecha === fecha && Math.abs(r.km - km) < .2);
+const pendientes = () => Object.entries(garmin).filter(([, g]) => !g.visto && /^\d{4}-\d\d-\d\d$/.test(g.fecha) && dia(g.fecha) <= hoy() && g.km > 0 && g.seg > 0 && !yaEsta(g.fecha, g.km)).sort((a, b) => a[1].fecha < b[1].fecha ? -1 : 1);
+const avisoGarmin = () => !garminEst ? '' : garminEst.error ? String(garminEst.error).slice(0, 200) : Date.now() - N(garminEst.ts) > 2 * 864e5 ? 'Hace más de dos días que no se revisa Garmin. Comprueba que el ordenador que lo hace esté encendido.' : '';
+const vGarmin = () => pendientes().map(([i, g]) => `<div class="res mente pila"><h2>Carrera nueva de Garmin</h2><p>${String(+(+g.km).toFixed(2)).replace('.', ',')} km en ${hms(g.seg)}, ${DL[ds(dia(g.fecha))].toLowerCase()} ${fx(g.fecha)}. Falta tu esfuerzo para ajustar el plan.</p><div class="fila"><button class="p" data-a="deGarmin" data-i="${esc(i)}">Marcar esfuerzo</button><button class="txt" data-a="noGarmin" data-i="${esc(i)}">No añadirla</button></div></div>`).join('') + (avisoGarmin() ? `<p class="panel"><strong>Garmin:</strong> ${esc(avisoGarmin())}</p>` : '');
 
 /* ---------- Acceso y equipos ---------- */
 const ERR = { 'auth/invalid-credential': 'El correo o la contraseña no coinciden.', 'auth/wrong-password': 'La contraseña no coincide.', 'auth/user-not-found': 'El correo o la contraseña no coinciden.', 'auth/email-already-in-use': 'Ya hay una cuenta con ese correo. Entra con ella o recupera la contraseña.', 'auth/weak-password': 'Usa una contraseña de 8 caracteres o más.', 'auth/password-does-not-meet-requirements': 'La contraseña no cumple los requisitos. Hazla más larga y variada.', 'auth/invalid-email': 'Revisa el correo.', 'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos.', 'auth/network-request-failed': 'No hay conexión.', 'auth/popup-closed-by-user': 'Has cerrado la ventana de Google.', 'auth/popup-blocked': 'El navegador ha bloqueado la ventana de Google. Usa el correo.', 'auth/operation-not-allowed': 'Esta forma de entrar no está activada.', 'auth/unauthorized-domain': 'Esta dirección web no está autorizada en Firebase.' };
@@ -248,7 +260,7 @@ function chequeoForm() {
 function vHoy() {
   const H = hoy(), falta = dia(datos.perfil.fecha) - H, S = semActual();
   const hero = `<section class="hero"><h1>${falta > 0 ? `Faltan ${falta} días` : falta === 0 ? 'Hoy corres tu maratón' : 'Tu maratón ya pasó'}</h1><p>${esc(datos.perfil.carrera || 'Maratón')}, ${fx(datos.perfil.fecha, 1)}${datos.perfil.provisional ? ' (fecha provisional)' : ''}</p><svg id="terreno" role="img" aria-label="Kilómetros previstos por semana hasta el maratón"></svg><p class="lee" id="terLee"></p></section>`;
-  if (!S) return hero + `<section class="band"><div class="pila"><h2>Preparación terminada</h2><p>Registra el resultado en Progreso. Para otra carrera, cambia la fecha en Ajustes.</p></div></section>`;
+  if (!S) return hero + `<section class="band"><div class="pila">${vGarmin()}<h2>Preparación terminada</h2><p>Registra el resultado en Progreso. Para otra carrera, cambia la fecha en Ajustes.</p></div></section>`;
   const f = HOY(), s = S.sesiones.find(x => x.fecha === f), c = datos.chequeos[f], r = s && datos.sesiones[s.id];
   let izq;
   if (s) {
@@ -261,6 +273,7 @@ function vHoy() {
     const p = todas().find(x => x.d > H && !datos.sesiones[x.id]);
     izq = `<div class="pila"><h2>Hoy descansas</h2><p>El descanso también forma parte del plan.${p ? ` Próxima sesión: ${esc(p.nombre).toLowerCase()} de ${num(p.km)} km, el ${DL[ds(p.d)].toLowerCase()} ${fx(p.fecha)}.` : ''}</p><div class="fila"><button data-a="extra">Registrar una carrera</button></div></div>` + (c ? `<div class="panel"><p>Chequeo hecho. Físico ${num(fisico(c))} de 5, mental ${num(mental(c))} de 5. Contará para ajustar la semana que viene.</p><button class="txt" data-a="rechequeo">Repetir chequeo</button></div>` : `<details><summary><span>Hacer el chequeo de hoy</span></summary>${chequeoForm()}</details>`);
   }
+  izq = vGarmin() + izq;
   const J = { avanza: 'Avanza', mantiene: 'Se mantiene', baja: 'Baja' }[S.juicio.d], L0 = dia(S.ini);
   const tira = D.map((n, i) => { const x = S.sesiones.find(q => q.d === L0 + i), y = x && datos.sesiones[x.id]; return `<button ${x ? `data-a="ses" data-i="${x.id}"` : 'disabled'} class="${L0 + i === H ? 'hoy ' : ''}${y?.hecho ? 'ok' : ''}" aria-label="${DL[i]}: ${x ? esc(x.nombre) + ', ' + num(x.km) + ' km' + (y?.hecho ? ', hecha' : '') : 'descanso'}">${n}<b>${x ? num(x.km) : '·'}</b>${y ? (y.hecho ? 'hecha' : 'no') : x ? 'km' : ''}</button>`; }).join('');
   const EV = { test: 'Esta semana toca test. Es tu evaluación para medir la mejora.', control: 'Esta semana toca control suave: mismo recorrido y mismo esfuerzo que otras veces.', hito: 'Esta semana hay una prueba larga: mide dónde estás.' }[S.ev];
@@ -321,7 +334,7 @@ function perfilForm(nuevo) {
 }
 const BASES = [['Tope de distancia', 'Ninguna carrera del plan supera en más de un 10 % la más larga de tus últimos 30 días, salvo el maratón. En un estudio con unos 5200 corredores, pasar de ahí se asoció con más lesiones. Por debajo del 10 % tampoco hay riesgo cero.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110'], ['Percepción del estado', 'Una revisión de 56 estudios encontró que cómo se siente el deportista refleja la carga con más sensibilidad que las medidas objetivas.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4789708'], ['Cansancio mental', 'Empeora la resistencia sobre todo porque el esfuerzo se percibe mayor. Por eso, con el cuerpo bien y la cabeza cansada, se quitan los objetivos de ritmo antes que los kilómetros.', 'https://pubmed.ncbi.nlm.nih.gov/28044281/'], ['Estimación de maratón', 'La fórmula de Riegel fue demasiado optimista para la mitad de los corredores populares. Por eso ves un rango.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5000509']];
 const traer = () => `<details><summary><span>Traer datos de otra copia</span></summary><form id="fTraer" class="pila" style="padding-bottom:16px"><label for="copia">Pega aquí el texto de «Copiar mis datos»<textarea id="copia" rows="4" required></textarea></label><p class="soft">Se añade a lo que tengas. Tu plan pasa a ser el de la copia. Al traerla, aceptas que la app guarde esos datos.</p><button class="p">Traer datos</button></form></details>`;
-const vAjustes = () => `<section class="band"><div class="pila"><h1>Ajustes</h1></div></section><section class="band" style="padding-top:0"><div class="dos">${perfilForm(false)}<div class="pila"><h2>En qué se basa</h2>${BASES.map(b => `<div><h3>${b[0]}</h3><p>${b[1]} <a href="${b[2]}">Ver estudio</a></p></div>`).join('')}<p class="soft">Los umbrales del chequeo, el reparto semanal y las fases son reglas prácticas de esta app, no una pauta médica validada.</p><h2>Copia de seguridad</h2><p>Copia todos tus datos como texto para guardarlos donde quieras.</p><div><button data-a="copia">Copiar mis datos</button></div>${traer()}<h2>Cuenta</h2><p>${esc(usuario?.correo || '')}</p><p class="soft">Tus datos: se guardan en Firebase (Google). Tu equipo solo ve lo que publiques y tu resumen semanal; quien administra la app tiene acceso técnico a la base de datos.</p><div class="fila"><button data-a="sal">Cerrar sesión</button><button class="mal" data-a="dBorra">Borrar mi cuenta</button></div></div></div></section>`;
+const vAjustes = () => `<section class="band"><div class="pila"><h1>Ajustes</h1></div></section><section class="band" style="padding-top:0"><div class="dos">${perfilForm(false)}<div class="pila"><h2>En qué se basa</h2>${BASES.map(b => `<div><h3>${b[0]}</h3><p>${b[1]} <a href="${b[2]}">Ver estudio</a></p></div>`).join('')}<p class="soft">Los umbrales del chequeo, el reparto semanal y las fases son reglas prácticas de esta app, no una pauta médica validada.</p>${garminEst ? `<h2>Garmin</h2><p>${esc(avisoGarmin() || 'Conectado. Tus carreras llegan solas.')} <span class="soft">Última revisión: ${cuando(N(garminEst.ts))}.</span></p>` : ''}<h2>Copia de seguridad</h2><p>Copia todos tus datos como texto para guardarlos donde quieras.</p><div><button data-a="copia">Copiar mis datos</button></div>${traer()}<h2>Cuenta</h2><p>${esc(usuario?.correo || '')}</p><p class="soft">Tus datos: se guardan en Firebase (Google). Tu equipo solo ve lo que publiques y tu resumen semanal; quien administra la app tiene acceso técnico a la base de datos.</p><div class="fila"><button data-a="sal">Cerrar sesión</button><button class="mal" data-a="dBorra">Borrar mi cuenta</button></div></div></div></section>`;
 
 /* ---------- Diálogos ---------- */
 function abre(h) { dlg.innerHTML = h; if (!dlg.open) dlg.showModal(); }
@@ -330,11 +343,13 @@ function dSesion(id) {
   const L = lunes(dia(s.id)), ocup = plan.semanas.find(w => dia(w.ini) === L).sesiones.map(x => x.d), libres = [0, 1, 2, 3, 4, 5, 6].map(i => L + i).filter(d => !ocup.includes(d) && d >= hoy());
   abre(`<div class="pila"><p class="soft">${DL[ds(s.d)]} ${fx(s.fecha, 1)}${s.movida ? ', movida' : ''}</p>${fichaSesion(s, r)}<div class="fila">${s.d <= hoy() ? `<button class="p" data-a="log" data-i="${id}">${r ? 'Editar registro' : 'Registrar'}</button>${r ? '' : `<button data-a="nohecha" data-i="${id}">No la hice</button>`}` : ''}<button data-a="cierra">Cerrar</button></div>${!r && libres.length && s.tipo !== 'carrera' ? `<div><p><strong>Mover a otro día de la semana</strong></p><div class="ops">${libres.map(d => `<button data-a="mueve" data-i="${id}" data-d="${iso(d)}">${D[ds(d)]} ${fx(iso(d))}</button>`).join('')}</div></div>` : ''}</div>`);
 }
-function dLog(id) {
+function dLog(id, gid) {
+  const g = gid && garmin[gid];
   const extra = id === 'nueva', r = datos.sesiones[id], s = todas().find(x => x.id === id), e = s && efectiva(s).s;
   const b = r?.hecho ? r : {}; borr.lFecha = r?.fecha || s?.fecha || ''; borr.lKm = b.km !== undefined ? num(b.km, 2) : ''; borr.lTiempo = b.min ? hms(b.min * 60) : ''; borr.lRpe = b.rpe || ''; borr.lNota = b.nota || '';
   const conMuro = eqEstado === 'ok' && !muroMal, pub = r?.muro?.c === miEq?.codigo ? r.muro : null; borr.lMuro = r?.hecho ? !!pub : true; borr.lTxt = pub?.txt || ''; rutas.l = pub?.ruta || null; borr.lRuta = !!pub?.ruta;
-  abre(`<form id="fLog" data-i="${esc(id)}" ${extra ? 'data-nueva="1"' : ''} class="pila"><h2>${extra ? 'Registrar una carrera' : 'Registrar ' + esc((s?.nombre || 'carrera').toLowerCase())}</h2>${e?.km ? `<p class="soft">Previsto: ${num(e.km)} km</p>` : ''}${deReloj('lArch')}<div class="campos">${campo('lFecha', 'Fecha', '', `type="date" max="${HOY()}"`, extra ? 'vacía = hoy' : '')}${campo('lKm', 'Distancia (km)', '', 'inputmode="decimal" required')}${campo('lTiempo', 'Tiempo', '', 'required placeholder="42:10"', 'min:seg')}</div>
+  if (g) { borr.lFecha = g.fecha; borr.lKm = num(g.km, 2); borr.lTiempo = hms(g.seg); borr.lMuro = false; rutas.l = g.ruta || null; }
+  abre(`<form id="fLog" data-i="${esc(id)}" ${extra ? 'data-nueva="1"' : ''} ${g ? `data-g="${esc(gid)}"` : ''} class="pila"><h2>${extra ? 'Registrar una carrera' : 'Registrar ' + esc((s?.nombre || 'carrera').toLowerCase())}</h2>${e?.km ? `<p class="soft">Previsto: ${num(e.km)} km</p>` : ''}${g ? '<p class="soft">Datos de Garmin. Solo falta el esfuerzo.</p>' : deReloj('lArch')}<div class="campos">${campo('lFecha', 'Fecha', '', `type="date" max="${HOY()}"`, extra ? 'vacía = hoy' : '')}${campo('lKm', 'Distancia (km)', '', 'inputmode="decimal" required')}${campo('lTiempo', 'Tiempo', '', 'required placeholder="42:10"', 'min:seg')}</div>
   <fieldset><legend>Esfuerzo percibido</legend><div class="esc">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<label><input type="radio" id="lRpe-${i}" name="lRpe" value="${i}" ${+borr.lRpe === i ? 'checked' : ''}>${i}</label>`).join('')}</div><div class="ext"><span>1, paseo</span><span>10, máximo</span></div></fieldset>
   ${conMuro ? `<div class="panel pila">${casilla('lMuro', 'Publicar en el muro del equipo: distancia, tiempo y ritmo')}${campo('lTxt', 'Cuéntalo al equipo', '', 'maxlength="280" autocomplete="off"', 'opcional')}<div class="pila verRuta">${verRuta('l')}</div></div>` : ''}
   <label for="lNota">Nota <span class="soft">opcional, solo la ves tú</span><textarea id="lNota" name="lNota" rows="2">${esc(borr.lNota)}</textarea></label><p id="fErr" role="alert" style="color:var(--hot);font-weight:600"></p><div class="fila"><button class="p">Guardar</button><button type="button" data-a="cierra">Cancelar</button>${r ? `<button type="button" class="mal" data-a="borraLog" data-i="${esc(id)}">Borrar registro</button>` : ''}</div></form>`);
@@ -421,7 +436,7 @@ document.addEventListener('submit', async e => {
       const aid = `${yo}_${sid}`;
       if (conMuro && antes && !reg.muro && !await intenta(() => quitaActo(aid))) return;   // antes de guardar: si falla, se puede repetir
       if (await intenta(() => guardar('sesiones', sid, reg), pasa ? `Guardado. Has superado en un ${Math.round((km / mx - 1) * 100)} % tu carrera más larga reciente. Tómate los próximos días con calma.` : 'Guardado.')) {
-        dlg.close(); pinta(true);
+        dlg.close(); pinta(true); if (f.dataset.g) nube.cambia(mio('garmin/' + f.dataset.g), { visto: true }).catch(() => {});
         if (reg.muro && conMuro && !await intenta(() => nube.pon(enMuro('actos/' + aid), { autor: yo, tipo: reg.tipo, fecha: fe, km, min: reg.min, txt: reg.muro.txt, ts: reg.muro.ts, ...(reg.muro.ruta ? { ruta: reg.muro.ruta } : {}) }))) aviso('Tu carrera está guardada, pero no se ha publicado en el muro. Edita el registro y guárdalo otra vez.');
       }
     }
@@ -459,7 +474,8 @@ document.addEventListener('submit', async e => {
       try { await nube.confirma(usuario.clave ? $('#bClave').value : null); } catch (x) { return err(errAcceso(x)); }
       try {
         if (miEq) await saleEquipo();
-        for (const l of LISTAS) for (const i of await nube.ids(mio(l))) await nube.quita(donde(l, i));
+        for (const l of [...LISTAS, 'garmin']) for (const i of await nube.ids(mio(l))) await nube.quita(donde(l, i));
+        await nube.quita(mio('datos/garmin'));
         await nube.quita(donde('perfil')); yo = null; await nube.borraCuenta(); location.reload();
       } catch { err('No se ha terminado de borrar. Recarga la página y repite.'); }
     }
@@ -498,7 +514,7 @@ document.addEventListener('change', async e => {
   }
   if (a.tipo !== 'correr' && a.tipo !== 'otra') return di('Ese archivo es de otro deporte. No se añade como carrera: publícalo en Equipo, «Publicar otro deporte».');
   pon('lFecha', fe); pon('lKm', km); pon('lTiempo', hms(a.seg)); ponRuta('l');
-  const igual = Object.entries(datos.sesiones).some(([i, r]) => i !== f.dataset.i && r.hecho && r.fecha === fe && Math.abs(r.km - a.km) < .2);
+  const igual = yaEsta(fe, a.km, f.dataset.i);
   // Si ese día había una sesión sin registrar, esta carrera es esa sesión.
   if (f.dataset.nueva) { const s = todas().find(x => x.fecha === fe && !datos.sesiones[x.id]); f.dataset.i = s && !igual ? s.id : 'nueva'; if (s && !igual) return di(`${leido} Contará como tu sesión de ese día: ${s.nombre.toLowerCase()}. Elige el esfuerzo y guarda.`); }
   di(leido + (igual ? ' Ojo: ya tienes una carrera igual ese día.' : ' Elige el esfuerzo y guarda.'));
@@ -510,6 +526,8 @@ document.addEventListener('click', async e => {
   if (a === 'ses') dSesion(i);
   if (a === 'log') dLog(i);
   if (a === 'extra') dLog('nueva');
+  if (a === 'deGarmin' && garmin[i]) { const s = todas().find(x => x.fecha === garmin[i].fecha && !datos.sesiones[x.id]); dLog(s ? s.id : 'nueva', i); }
+  if (a === 'noGarmin') { if (b.dataset.ok) intenta(() => nube.cambia(mio('garmin/' + i), { visto: true }), 'No se añadirá.'); else { b.dataset.ok = 1; b.textContent = 'Pulsa otra vez para descartarla'; } }
   if (a === 'fecha') { $('#fecha').value = borr.fecha = i; $('#provisional').checked = borr.provisional = true; }
   if (a === 'original') { const c = datos.chequeos[HOY()]; intenta(() => guardar('chequeos', HOY(), { ...c, original: !c.original })); }
   if (a === 'rechequeo') { const c = datos.chequeos[HOY()]; await intenta(() => borrar('chequeos', HOY())); borr = { ...borr, ...c }; pinta(true); }
