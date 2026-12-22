@@ -143,6 +143,7 @@ function tarjeta(id, a) {
   const km = N(a.km), min = N(a.min), otra = OTRAS.includes(a.tipo), B = deActo('bravos', id), C = deActo('comentarios', id), mio = B.some(b => b.autor === yo), f = /^\d{4}-\d\d-\d\d$/.test(a.fecha) ? a.fecha : HOY(), n = hoy() - dia(f), quien = B.map(b => b.autor === yo ? 'ti' : nombreDe(b.autor));
   return `<article class="acto" aria-label="Actividad de ${esc(nombreDe(a.autor))}"><header>${cara(a.autor)}<div><h3>${esc(nombreDe(a.autor))}${a.autor === yo ? ' <span class="soft">(tú)</span>' : ''}</h3><p class="soft">${Object.hasOwn(TIPOS, a.tipo) ? TIPOS[a.tipo] : 'Carrera'} · ${n === 0 ? 'hoy' : n === 1 ? 'ayer' : fx(f, 1)}</p></div></header>
   ${a.txt ? `<p>${esc(String(a.txt).slice(0, 280))}</p>` : ''}<dl class="datos">${km > 0 ? dato('Distancia', String(+km.toFixed(2)).replace('.', ',') + ' <small>km</small>') : ''}${min > 0 ? dato('Tiempo', hms(min * 60)) : ''}${km > 0 && min > 0 && !otra ? dato('Ritmo', hms(min * 60 / km) + ' <small>/km</small>') : ''}</dl>
+  ${trazo(a.ruta, nombreDe(a.autor))}
   ${quien.length ? `<p class="soft">Bravo de ${esc(quien.slice(0, 3).join(', '))}${quien.length > 3 ? ` y ${quien.length - 3} más` : ''}</p>` : ''}
   <div class="fila">${a.autor === yo ? '' : `<button class="${mio ? 'p' : ''}" data-a="bravo" data-i="${esc(id)}" aria-pressed="${mio}">Bravo${B.length ? ' · ' + B.length : ''}</button>`}${a.autor === yo || miEq.creador === yo ? `<button class="txt" data-a="quitaActo" data-i="${esc(id)}">Quitar del muro</button>` : ''}</div>
   <details id="com-${esc(id)}"><summary><span>${C.length ? `${C.length} ${C.length === 1 ? 'comentario' : 'comentarios'}` : 'Comentar'}</span></summary>${C.map(c => `<div class="com">${cara(c.autor)}<div><p><strong>${esc(nombreDe(c.autor))}</strong> <span class="soft">${cuando(c.ts)}</span></p><p>${esc(String(c.txt || '').slice(0, 280))}</p>${c.autor === yo || a.autor === yo || miEq.creador === yo ? `<button class="txt" data-a="quitaCom" data-i="${esc(c.id)}">Borrar</button>` : ''}</div></div>`).join('')}
@@ -151,7 +152,7 @@ function tarjeta(id, a) {
 const vMuro = (A, G) => {
   const T = [...Object.entries(muro.actos).map(([id, a]) => ({ ts: N(a.ts), h: () => tarjeta(id, a) })), ...A.map(a => ({ ts: a.ts, h: () => `<article class="acto"><header>${cara(a.de)}<div><h3>${esc(a.deN)}</h3><p class="soft">Ánimos para ${a.para === yo ? 'ti' : esc(a.paraN)} · ${cuando(a.ts)}</p></div></header><p>${esc(a.txt)}</p></article>` }))].sort((a, b) => b.ts - a.ts).slice(0, 60);
   return `<h2>Muro</h2>${muroMal ? '<p class="panel">Las actividades del muro no están disponibles ahora. El resto del equipo funciona.</p>' : `<div class="fila"><button class="p" data-a="extra">Registrar una carrera</button><button data-a="invita">Invitar</button></div>
-  <details id="otraAct"><summary><span>Publicar otro deporte</span></summary><form id="fActo" class="pila" style="padding-bottom:16px">${deReloj('oArch')}${opciones('oTipo', 'Actividad', OTRAS.map(o => [o, o === 'otra' ? 'Otra' : TIPOS[o]]))}<div class="campos">${campo('oFecha', 'Fecha', '', `type="date" max="${HOY()}"`, 'vacía = hoy')}${campo('oMin', 'Duración (min)', '', 'inputmode="numeric" required')}${campo('oKm', 'Distancia (km)', '', 'inputmode="decimal"', 'opcional')}</div>${campo('oTxt', 'Cuéntalo al equipo', '', 'maxlength="280" autocomplete="off"', 'opcional')}<p class="soft">Solo sale en el muro: no suma kilómetros a tu plan de carrera.</p><button class="p">Publicar</button></form></details>`}
+  <details id="otraAct"><summary><span>Publicar otro deporte</span></summary><form id="fActo" class="pila" style="padding-bottom:16px">${deReloj('oArch')}${opciones('oTipo', 'Actividad', OTRAS.map(o => [o, o === 'otra' ? 'Otra' : TIPOS[o]]))}<div class="campos">${campo('oFecha', 'Fecha', '', `type="date" max="${HOY()}"`, 'vacía = hoy')}${campo('oMin', 'Duración (min)', '', 'inputmode="numeric" required')}${campo('oKm', 'Distancia (km)', '', 'inputmode="decimal"', 'opcional')}</div>${campo('oTxt', 'Cuéntalo al equipo', '', 'maxlength="280" autocomplete="off"', 'opcional')}<div class="pila verRuta">${verRuta('o')}</div><p class="soft">Solo sale en el muro: no suma kilómetros a tu plan de carrera.</p><button class="p">Publicar</button></form></details>`}
   <details id="envAni"><summary><span>Enviar ánimos</span></summary><form id="fAnimo" class="pila" style="padding-bottom:16px"><label for="aPara">Para<select id="aPara" name="aPara"><option value="todos">Todo el equipo</option>${G.filter(g => g.id !== yo).map(g => `<option value="${esc(g.id)}" ${val('aPara') === g.id ? 'selected' : ''}>${esc(g.alias)}</option>`).join('')}</select></label><div class="ops">${FRASES.map((f, i) => `<button type="button" data-a="frase" data-i="${i}">${f}</button>`).join('')}</div>${campo('aTxt', 'Mensaje', '', 'maxlength="140" required')}<button class="p">Enviar</button></form></details>
   ${T.length ? T.map(t => t.h()).join('') : '<p class="soft">Aún no hay nada. Al registrar una carrera, deja marcada «Publicar en el muro» y aparecerá aquí.</p>'}`;
 };
@@ -165,7 +166,7 @@ function vEquipo() {
     return `<section class="hero"><h1>Equipo</h1><p>Corred cada uno a vuestro nivel y animaos entre todos.</p></section><section class="band"><div class="dos"><div class="pila">
   <form id="fUnir" class="panel pila"><h2>${inv ? 'Aceptar la invitación' : 'Unirme con un código'}</h2>${campo('eCod', 'Código del equipo', inv, 'maxlength="10" required autocapitalize="characters" autocomplete="off"')}${campo('alias', 'Tu nombre en el equipo', '', 'maxlength="30" required autocomplete="nickname"')}<button class="p">Entrar en el equipo</button></form>
   <form id="fCrear" class="panel pila"><h2>Crear un equipo</h2>${campo('eNom', 'Nombre del equipo', '', 'maxlength="40" required')}${campo('alias2', 'Tu nombre en el equipo', '', 'maxlength="30" required autocomplete="nickname"')}<button class="p">Crear equipo</button></form></div>
-  <div class="pila"><h3>El equipo verá</h3><p>Tu nombre, la fecha de tu carrera, tus km semanales, tus sesiones cumplidas, los mensajes que envíes y las actividades que publiques en el muro, con distancia, tiempo y ritmo. Al registrar cada carrera decides si se publica.</p><h3>El equipo no verá</h3><p>Tus chequeos físicos y mentales, dolores, notas, esfuerzo percibido ni evaluaciones.</p></div></div></section>`;
+  <div class="pila"><h3>El equipo verá</h3><p>Tu nombre, la fecha de tu carrera, tus km semanales, tus sesiones cumplidas, los mensajes que envíes y las actividades que publiques en el muro, con distancia, tiempo y ritmo. El dibujo del recorrido, solo si lo marcas. Al registrar cada carrera decides si se publica.</p><h3>El equipo no verá</h3><p>Tus chequeos físicos y mentales, dolores, notas, esfuerzo percibido ni evaluaciones.</p></div></div></section>`;
   }
   return `<section class="hero"><p>${esc(miEq.nombre)}</p><h1>${t ? `${h} de ${t} sesiones cumplidas` : 'Vuestra semana'}</h1><p>Entre todos, esta semana: ${num(km)} km.</p><div style="height:14px;border-radius:7px;background:#ffffff40;margin:16px auto 10px;overflow:hidden"><div style="height:100%;width:${t ? Math.min(100, h / t * 100) : 0}%;background:#fff"></div></div></section>
   <section class="band"><div class="dos"><div class="pila">${vMuro(A, G)}</div>
@@ -218,7 +219,15 @@ const val = (n, d = '') => borr[n] ?? d;
 const campo = (n, t, d = '', at = '', ay = '') => `<label for="${n}">${t}${ay ? ` <span class="soft">${ay}</span>` : ''}<input id="${n}" name="${n}" value="${esc(val(n, d))}" ${at}></label>`;
 const escala = (n, t, a, b) => `<fieldset><legend>${t}</legend><div class="esc">${[1, 2, 3, 4, 5].map(i => `<label><input type="radio" id="${n}-${i}" name="${n}" value="${i}" ${+val(n) === i ? 'checked' : ''}>${i}</label>`).join('')}</div><div class="ext"><span>${a}</span><span>${b}</span></div></fieldset>`;
 const opciones = (n, t, ops, d) => `<fieldset><legend>${t}</legend><div class="ops">${ops.map(([v, x]) => `<label><input type="radio" id="${n}-${v}" name="${n}" value="${v}" ${String(val(n, d)) === String(v) ? 'checked' : ''}>${x}</label>`).join('')}</div></fieldset>`;
-const deReloj = id => `<details id="d-${id}"><summary><span>Importar de Garmin u otro reloj</span></summary><div class="pila" style="padding-bottom:16px"><label for="${id}">Archivo de la actividad<input type="file" id="${id}" data-f></label><p class="soft">En Garmin Connect, desde el ordenador: abre la actividad, rueda dentada, Exportar original o TCX. También vale GPX. El archivo no se sube: solo se copian fecha, distancia y tiempo.</p><p class="leido" role="status" style="font-weight:600" hidden></p></div></details>`;
+// Ruta: "x,y x,y …" de 0 a 1000. Se valida siempre antes de dibujar, porque puede venir de otra persona.
+const trazo = (t, deQuien) => {
+  if (typeof t !== 'string' || t.length > 1500 || !/^\d{1,4},\d{1,4}( \d{1,4},\d{1,4}){2,}$/.test(t)) return '';
+  const P = t.split(' ').map(p => p.split(',').map(Number)), W = Math.max(...P.map(p => p[0])), H = Math.max(...P.map(p => p[1])), z = P.at(-1);
+  return `<svg class="ruta" viewBox="-40 -40 ${W + 80} ${H + 80}" role="img" aria-label="Forma del recorrido${deQuien ? ' de ' + esc(deQuien) : ''}"><polyline points="${t}" fill="none" stroke="currentColor" stroke-width="8"/><circle class="ini" cx="${P[0][0]}" cy="${P[0][1]}" r="1"/><circle class="fin" cx="${z[0]}" cy="${z[1]}" r="1"/></svg>`;
+};
+const rutas = { l: null, o: null };
+const verRuta = k => rutas[k] ? casilla(k + 'Ruta', 'Mostrar el recorrido: solo el dibujo, sin mapa ni lugar, y sin los primeros y últimos 200 m', false) + trazo(rutas[k]) : '';
+const deReloj = id => `<details id="d-${id}"><summary><span>Importar de Garmin u otro reloj</span></summary><div class="pila" style="padding-bottom:16px"><label for="${id}">Archivo de la actividad<input type="file" id="${id}" data-f></label><p class="soft">En Garmin Connect, desde el ordenador: abre la actividad, rueda dentada, Exportar original o TCX. También vale GPX. El archivo no se sube: se copian la fecha, la distancia y el tiempo. El recorrido, solo si marcas la casilla.</p><p class="leido" role="status" style="font-weight:600" hidden></p></div></details>`;
 const casilla = (n, t, d) => `<label class="chk" for="${n}"><input type="checkbox" id="${n}" name="${n}" ${val(n, d) ? 'checked' : ''}><span>${t}</span></label>`;
 const ESC = [['energia', 'Energía', 'Agotado', 'Lleno'], ['sueno', 'Sueño de anoche', 'Muy malo', 'Muy bueno'], ['piernas', 'Piernas', 'Muy cargadas', 'Frescas'], ['animo', 'Ánimo', 'Muy bajo', 'Muy bueno'], ['calma', 'Calma', 'Muy estresado', 'Tranquilo'], ['ganas', 'Ganas de entrenar', 'Ninguna', 'Muchas']];
 
@@ -324,10 +333,10 @@ function dSesion(id) {
 function dLog(id) {
   const extra = id === 'nueva', r = datos.sesiones[id], s = todas().find(x => x.id === id), e = s && efectiva(s).s;
   const b = r?.hecho ? r : {}; borr.lFecha = r?.fecha || s?.fecha || ''; borr.lKm = b.km !== undefined ? num(b.km, 2) : ''; borr.lTiempo = b.min ? hms(b.min * 60) : ''; borr.lRpe = b.rpe || ''; borr.lNota = b.nota || '';
-  const conMuro = eqEstado === 'ok' && !muroMal, pub = r?.muro?.c === miEq?.codigo ? r.muro : null; borr.lMuro = r?.hecho ? !!pub : true; borr.lTxt = pub?.txt || '';
-  abre(`<form id="fLog" data-i="${esc(id)}" ${extra ? 'data-nueva="1"' : ''} class="pila"><h2>${extra ? 'Registrar una carrera' : 'Registrar ' + esc((s?.nombre || 'carrera').toLowerCase())}</h2>${e?.km ? `<p class="soft">Previsto: ${num(e.km)} km</p>` : ''}${r?.hecho ? '' : deReloj('lArch')}<div class="campos">${campo('lFecha', 'Fecha', '', `type="date" max="${HOY()}"`, extra ? 'vacía = hoy' : '')}${campo('lKm', 'Distancia (km)', '', 'inputmode="decimal" required')}${campo('lTiempo', 'Tiempo', '', 'required placeholder="42:10"', 'min:seg')}</div>
+  const conMuro = eqEstado === 'ok' && !muroMal, pub = r?.muro?.c === miEq?.codigo ? r.muro : null; borr.lMuro = r?.hecho ? !!pub : true; borr.lTxt = pub?.txt || ''; rutas.l = pub?.ruta || null; borr.lRuta = !!pub?.ruta;
+  abre(`<form id="fLog" data-i="${esc(id)}" ${extra ? 'data-nueva="1"' : ''} class="pila"><h2>${extra ? 'Registrar una carrera' : 'Registrar ' + esc((s?.nombre || 'carrera').toLowerCase())}</h2>${e?.km ? `<p class="soft">Previsto: ${num(e.km)} km</p>` : ''}${deReloj('lArch')}<div class="campos">${campo('lFecha', 'Fecha', '', `type="date" max="${HOY()}"`, extra ? 'vacía = hoy' : '')}${campo('lKm', 'Distancia (km)', '', 'inputmode="decimal" required')}${campo('lTiempo', 'Tiempo', '', 'required placeholder="42:10"', 'min:seg')}</div>
   <fieldset><legend>Esfuerzo percibido</legend><div class="esc">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<label><input type="radio" id="lRpe-${i}" name="lRpe" value="${i}" ${+borr.lRpe === i ? 'checked' : ''}>${i}</label>`).join('')}</div><div class="ext"><span>1, paseo</span><span>10, máximo</span></div></fieldset>
-  ${conMuro ? `<div class="panel pila">${casilla('lMuro', 'Publicar en el muro del equipo: distancia, tiempo y ritmo')}${campo('lTxt', 'Cuéntalo al equipo', '', 'maxlength="280" autocomplete="off"', 'opcional')}</div>` : ''}
+  ${conMuro ? `<div class="panel pila">${casilla('lMuro', 'Publicar en el muro del equipo: distancia, tiempo y ritmo')}${campo('lTxt', 'Cuéntalo al equipo', '', 'maxlength="280" autocomplete="off"', 'opcional')}<div class="pila verRuta">${verRuta('l')}</div></div>` : ''}
   <label for="lNota">Nota <span class="soft">opcional, solo la ves tú</span><textarea id="lNota" name="lNota" rows="2">${esc(borr.lNota)}</textarea></label><p id="fErr" role="alert" style="color:var(--hot);font-weight:600"></p><div class="fila"><button class="p">Guardar</button><button type="button" data-a="cierra">Cancelar</button>${r ? `<button type="button" class="mal" data-a="borraLog" data-i="${esc(id)}">Borrar registro</button>` : ''}</div></form>`);
 }
 
@@ -408,12 +417,12 @@ document.addEventListener('submit', async e => {
       const otros = { sesiones: { ...datos.sesiones } }; delete otros.sesiones[id];
       const mx = Plan.largaReciente(otros, dia(fe), datos.perfil), pasa = ses?.tipo !== 'carrera' && mx > 0 && km > mx * Plan.TOPE + .05;
       const sid = id === 'nueva' ? 'x' + fe + '-' + Date.now().toString(36) : id, conMuro = !!f.elements.lMuro, antes = ant?.muro?.c === miEq?.codigo ? ant?.muro : null;
-      if (!conMuro) { if (ant?.muro) reg.muro = ant.muro; } else if (d.lMuro) reg.muro = { c: miEq.codigo, txt: d.lTxt.trim(), ts: antes?.ts || Date.now() };
+      if (!conMuro) { if (ant?.muro) reg.muro = ant.muro; } else if (d.lMuro) reg.muro = { c: miEq.codigo, txt: d.lTxt.trim(), ts: antes?.ts || Date.now(), ...(d.lRuta && rutas.l ? { ruta: rutas.l } : {}) };
       const aid = `${yo}_${sid}`;
       if (conMuro && antes && !reg.muro && !await intenta(() => quitaActo(aid))) return;   // antes de guardar: si falla, se puede repetir
       if (await intenta(() => guardar('sesiones', sid, reg), pasa ? `Guardado. Has superado en un ${Math.round((km / mx - 1) * 100)} % tu carrera más larga reciente. Tómate los próximos días con calma.` : 'Guardado.')) {
         dlg.close(); pinta(true);
-        if (reg.muro && conMuro && !await intenta(() => nube.pon(enMuro('actos/' + aid), { autor: yo, tipo: reg.tipo, fecha: fe, km, min: reg.min, txt: reg.muro.txt, ts: reg.muro.ts }))) aviso('Tu carrera está guardada, pero no se ha publicado en el muro. Edita el registro y guárdalo otra vez.');
+        if (reg.muro && conMuro && !await intenta(() => nube.pon(enMuro('actos/' + aid), { autor: yo, tipo: reg.tipo, fecha: fe, km, min: reg.min, txt: reg.muro.txt, ts: reg.muro.ts, ...(reg.muro.ruta ? { ruta: reg.muro.ruta } : {}) }))) aviso('Tu carrera está guardada, pero no se ha publicado en el muro. Edita el registro y guárdalo otra vez.');
       }
     }
     if (f.id === 'fUnir' || f.id === 'fCrear') {
@@ -460,7 +469,7 @@ document.addEventListener('submit', async e => {
       if (!min || min <= 0 || min > 1440) return aviso('Escribe la duración en minutos.');
       if (km === null || km < 0 || km > 400) return aviso('Revisa la distancia.');
       const fe = d.oFecha || HOY(); if (dia(fe) > hoy()) return aviso('La fecha no puede ser futura.');
-      if (await intenta(() => nube.pon(enMuro(`actos/${yo}_o${Date.now().toString(36)}`), { autor: yo, tipo: d.oTipo, fecha: fe, km, min, txt: d.oTxt.trim(), ts: Date.now() }), 'Publicado en el muro.')) { olvida(['oTipo', 'oFecha', 'oMin', 'oKm', 'oTxt']); pinta(true); if ($('#otraAct')) $('#otraAct').open = false; }
+      if (await intenta(() => nube.pon(enMuro(`actos/${yo}_o${Date.now().toString(36)}`), { autor: yo, tipo: d.oTipo, fecha: fe, km, min, txt: d.oTxt.trim(), ts: Date.now(), ...(d.oRuta && rutas.o ? { ruta: rutas.o } : {}) }), 'Publicado en el muro.')) { olvida(['oTipo', 'oFecha', 'oMin', 'oKm', 'oTxt', 'oRuta']); rutas.o = null; pinta(true); if ($('#otraAct')) $('#otraAct').open = false; }
     }
     if (f.classList.contains('fCom')) {
       const aid = f.dataset.i, k = 'c-' + aid, txt = String(d[k] || '').trim(); if (!txt) return aviso('Escribe un comentario.');
@@ -479,16 +488,17 @@ document.addEventListener('change', async e => {
   const f = t.form, p = f.querySelector('.leido'), di = x => { p.hidden = false; p.textContent = x; }, pon = (n, v) => { const c = f.elements[n]; c.value = borr[n] = v; };
   let a; try { a = await leeActividad(t.files[0]); } catch (x) { t.value = ''; return di(x.message); }
   if (!f.isConnected) return aviso('La pantalla ha cambiado. Vuelve a elegir el archivo.');
+  const ponRuta = k => { rutas[k] = a.ruta; borr[k + 'Ruta'] = false; const v = f.querySelector('.verRuta'); if (v) v.innerHTML = verRuta(k); };
   const c = a.cuando, fe = `${c.getFullYear()}-${String(c.getMonth() + 1).padStart(2, '0')}-${String(c.getDate()).padStart(2, '0')}`, km = a.km > 0 ? String(+a.km.toFixed(2)).replace('.', ',') : '';
   const leido = `Leído: ${fx(fe, 1)}, ${km ? km + ' km en ' : ''}${hms(a.seg)}.${a.pausas ? ' En GPX el tiempo incluye las pausas.' : ''}`;
   if (f.id === 'fActo') {
     if (a.tipo === 'correr') return di('Es una carrera. Usa «Registrar una carrera» para que cuente en tu plan.');
-    pon('oFecha', fe); pon('oMin', num(a.seg / 60)); pon('oKm', km); $('#oTipo-' + a.tipo).checked = true; borr.oTipo = a.tipo;
+    pon('oFecha', fe); pon('oMin', num(a.seg / 60)); pon('oKm', km); $('#oTipo-' + a.tipo).checked = true; borr.oTipo = a.tipo; ponRuta('o');
     return di(leido + ' Revisa y publica.');
   }
   if (a.tipo !== 'correr' && a.tipo !== 'otra') return di('Ese archivo es de otro deporte. No se añade como carrera: publícalo en Equipo, «Publicar otro deporte».');
-  pon('lFecha', fe); pon('lKm', km); pon('lTiempo', hms(a.seg));
-  const igual = Object.values(datos.sesiones).some(r => r.hecho && r.fecha === fe && Math.abs(r.km - a.km) < .2);
+  pon('lFecha', fe); pon('lKm', km); pon('lTiempo', hms(a.seg)); ponRuta('l');
+  const igual = Object.entries(datos.sesiones).some(([i, r]) => i !== f.dataset.i && r.hecho && r.fecha === fe && Math.abs(r.km - a.km) < .2);
   // Si ese día había una sesión sin registrar, esta carrera es esa sesión.
   if (f.dataset.nueva) { const s = todas().find(x => x.fecha === fe && !datos.sesiones[x.id]); f.dataset.i = s && !igual ? s.id : 'nueva'; if (s && !igual) return di(`${leido} Contará como tu sesión de ese día: ${s.nombre.toLowerCase()}. Elige el esfuerzo y guarda.`); }
   di(leido + (igual ? ' Ojo: ya tienes una carrera igual ese día.' : ' Elige el esfuerzo y guarda.'));

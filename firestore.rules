@@ -48,13 +48,14 @@ service cloud.firestore {
       match /actos/{id} {
         function acto() {
           let d = request.resource.data;
-          return d.keys().hasOnly(['autor', 'tipo', 'fecha', 'km', 'min', 'txt', 'ts'])
+          return d.keys().hasOnly(['autor', 'tipo', 'fecha', 'km', 'min', 'txt', 'ts', 'ruta'])
             && firmado(d) && id.matches(request.auth.uid + '_[A-Za-z0-9-]{1,60}')
             && d.tipo is string && d.tipo.size() <= 20
             && d.fecha is string && d.fecha.size() == 10
             && d.km is number && d.km >= 0 && d.km <= 400
             && d.min is number && d.min > 0 && d.min <= 2880
-            && d.txt is string && d.txt.size() <= 280;
+            && d.txt is string && d.txt.size() <= 280
+            && d.get('ruta', '') is string && d.get('ruta', '').size() <= 1500;
         }
         allow read: if miembro();
         allow create, update: if miembro() && acto();
