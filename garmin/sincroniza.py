@@ -135,6 +135,18 @@ class Cuenta:
                 return False
             raise
 
+    def completa(self, i, d):
+        """Añade campos a una carrera que ya está en la app, sin tocar los demás. Si no está, no la crea."""
+        c = self.cab()
+        q = parse.urlencode([('updateMask.fieldPaths', k) for k in d] + [('currentDocument.exists', 'true')])
+        try:
+            pide(f'{BASE}/usuarios/{self.uid}/garmin/{i}?{q}', self.campos(d), c, 'PATCH')
+            return True
+        except Http as e:
+            if e.codigo in (400, 404, 409):
+                return False
+            raise
+
     def estado(self, texto=''):
         c = self.cab()
         pide(f'{BASE}/usuarios/{self.uid}/datos/garmin', self.campos({'ts': int(time.time() * 1000), 'error': texto}), c, 'PATCH')
@@ -220,17 +232,67 @@ def ruta(garmin, i):
     return ''
 
 
+# ---------- Pulso ----------
+def zonas(garmin, estricto=False):
+    """Inicio de las 5 zonas de carrera y pulso máximo que usa Garmin: "98,117,…". Vacío si no se pueden leer."""
+    try:
+        L = json.loads(garmin.trae('/biometric-service/heartRateZones/v2') or b'[]')
+        z = next((x for d in ('RUNNING', 'DEFAULT') for x in L if x.get('sport') == d), None)
+        v = [int(z[k]) for k in ('zone1Floor', 'zone2Floor', 'zone3Floor', 'zone4Floor', 'zone5Floor', 'maxHeartRateUsed')]
+        return ','.join(map(str, v)) if 30 < v[0] and v == sorted(set(v)) and v[-1] < 250 else ''
+    except Http as e:
+        if e.codigo == 429 or estricto and e.codigo >= 500:     # fallo pasajero: se repetirá en la siguiente revisión
+            raise
+    except (ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return ''
+
+
+def pulso(a, z):
+    m, x = a.get('averageHR') or 0, a.get('maxHR') or 0
+    if not 30 < m < 250:
+        return {}
+    d = {'fc': round(m), 'fcMax': round(x) if m <= x < 260 else 0}
+    t = [int(round(a.get(f'hrTimeInZone_{n}') or 0)) for n in range(1, 6)]
+    if sum(t):
+        d['fcSeg'] = ','.join(map(str, t))
+    if z:
+        d['fcZonas'] = z
+    return d
+
+
 # ---------- Trabajo ----------
+def lista(garmin, dias, limite):
+    L = json.loads(garmin.trae('/activitylist-service/activities/search/activities', activityType='running', startDate=str(date.today() - timedelta(days=dias)), start=0, limit=limite) or b'[]')
+    return L if isinstance(L, list) else []
+
+
+def recupera(garmin, cuenta):
+    """Una sola vez: añade el pulso a las carreras que se pasaron antes de que el programa lo leyera."""
+    if lee('pulso.json'):
+        return
+    z, n = zonas(garmin, True), 0
+    for a in lista(garmin, 60, 100):
+        d = pulso(a, z)
+        if d and isinstance(a.get('activityId'), int):
+            n += cuenta.completa(a['activityId'], d)
+    guarda('pulso.json', {'hecho': True})
+    if n:
+        anota(f'Pulso añadido a {n} carrera{"" if n == 1 else "s"} que ya estaba{"" if n == 1 else "n"} en la app.')
+
+
 def revisa(garmin, cuenta):
     hechas = lee('vistas.json', [])
-    L = json.loads(garmin.trae('/activitylist-service/activities/search/activities', activityType='running', startDate=str(date.today() - timedelta(days=DIAS)), start=0, limit=30) or b'[]')
-    nuevas = 0
-    for a in reversed(L if isinstance(L, list) else []):
+    nuevas, z = 0, None
+    for a in reversed(lista(garmin, DIAS, 30)):
         i, km, seg = a.get('activityId'), (a.get('distance') or 0) / 1000, a.get('duration') or 0
         if not isinstance(i, int) or i in hechas:
             continue
         if km >= .1 and seg > 0:
             d = {'fecha': a['startTimeLocal'][:10], 'km': round(float(km), 2), 'seg': int(round(seg)), 'visto': False}
+            if a.get('averageHR'):
+                z = zonas(garmin) if z is None else z
+                d.update(pulso(a, z))
             t = ruta(garmin, i)
             if t:
                 d['ruta'] = t
@@ -244,6 +306,7 @@ def ciclo(garmin, cuenta):
     """Una revisión. Devuelve los segundos hasta la siguiente."""
     texto, espera = '', CADA
     try:
+        recupera(garmin, cuenta)
         n = revisa(garmin, cuenta)
         if n:
             anota(f'{n} carrera{"s" if n > 1 else ""} nueva{"s" if n > 1 else ""} en la app.')

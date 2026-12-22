@@ -177,7 +177,7 @@ function vEquipo() {
     return `<section class="hero"><h1>Equipo</h1><p>Corred cada uno a vuestro nivel y animaos entre todos.</p></section><section class="band"><div class="dos"><div class="pila">
   <form id="fUnir" class="panel pila"><h2>${inv ? 'Aceptar la invitación' : 'Unirme con un código'}</h2>${campo('eCod', 'Código del equipo', inv, 'maxlength="10" required autocapitalize="characters" autocomplete="off"')}${campo('alias', 'Tu nombre en el equipo', '', 'maxlength="30" required autocomplete="nickname"')}<button class="p">Entrar en el equipo</button></form>
   <form id="fCrear" class="panel pila"><h2>Crear un equipo</h2>${campo('eNom', 'Nombre del equipo', '', 'maxlength="40" required')}${campo('alias2', 'Tu nombre en el equipo', '', 'maxlength="30" required autocomplete="nickname"')}<button class="p">Crear equipo</button></form></div>
-  <div class="pila"><h3>El equipo verá</h3><p>Tu nombre, la fecha de tu carrera, tus km semanales, tus sesiones cumplidas, los mensajes que envíes y las actividades que publiques en el muro, con distancia, tiempo y ritmo. El dibujo del recorrido, solo si lo marcas. Al registrar cada carrera decides si se publica.</p><h3>El equipo no verá</h3><p>Tus chequeos físicos y mentales, dolores, notas, esfuerzo percibido, sesiones de fuerza ni evaluaciones.</p></div></div></section>`;
+  <div class="pila"><h3>El equipo verá</h3><p>Tu nombre, la fecha de tu carrera, tus km semanales, tus sesiones cumplidas, los mensajes que envíes y las actividades que publiques en el muro, con distancia, tiempo y ritmo. El dibujo del recorrido, solo si lo marcas. Al registrar cada carrera decides si se publica.</p><h3>El equipo no verá</h3><p>Tus chequeos físicos y mentales, pulso, dolores, notas, esfuerzo percibido, sesiones de fuerza ni evaluaciones.</p></div></div></section>`;
   }
   return `<section class="hero"><p>${esc(miEq.nombre)}</p><h1>${t ? `${h} de ${t} sesiones cumplidas` : 'Vuestra semana'}</h1><p>Entre todos, esta semana: ${num(km)} km.</p><div style="height:14px;border-radius:7px;background:#ffffff40;margin:16px auto 10px;overflow:hidden"><div style="height:100%;width:${t ? Math.min(100, h / t * 100) : 0}%;background:#fff"></div></div></section>
   <section class="band"><div class="dos"><div class="pila">${vMuro(A, G)}</div>
@@ -460,13 +460,24 @@ const vAjustes = () => `<section class="band"><div class="pila"><h1>Ajustes</h1>
 /* ---------- Diálogos ---------- */
 function abre(h, ses) { dlg.innerHTML = `<button type="button" class="atras" data-a="${ses ? 'ses' : 'cierra'}" data-i="${esc(ses || '')}" aria-label="Volver">←</button>` + h; dlg.scrollTop = 0; if (!dlg.open) dlg.showModal(); }
 // Recorrido de una carrera propia: el guardado con ella, el publicado o el que trajo Garmin
-const rutaDe = r => r.ruta || r.muro?.ruta || Object.values(garmin).find(g => g.ruta && g.fecha === r.fecha && Math.abs(g.km - r.km) < .2)?.ruta || '';
+const garminDe = r => garmin[r.g] || Object.values(garmin).find(g => g.fecha === r.fecha && Math.abs(g.km - r.km) < .2);
+const rutaDe = r => r.ruta || r.muro?.ruta || garminDe(r)?.ruta || '';
+// Pulso que trae Garmin. Zonas: las de su cuenta el día en que se pasó la carrera. Solo lo ve su dueño.
+const lista5 = (t, n) => { const v = typeof t === 'string' ? t.split(',').map(Number) : []; return v.length === n && v.every(x => Number.isFinite(x) && x >= 0) ? v : null; };
+function vPulso(r) {
+  const g = garminDe(r), fc = Math.round(N(g?.fc)); if (!(fc > 30 && fc < 250)) return '';
+  const Z = lista5(g.fcZonas, 6) || Object.values(garmin).map(x => lista5(x.fcZonas, 6)).find(Boolean), T = lista5(g.fcSeg, 5), tot = T ? T.reduce((a, b) => a + b, 0) : 0, max = Math.round(N(g.fcMax)), z = Z ? Z.slice(0, 5).filter(x => fc >= x).length : 0;
+  const p = a => { const t = (a - 90) * Math.PI / 180; return [(120 + 98 * Math.cos(t)).toFixed(1), (112 + 98 * Math.sin(t)).toFixed(1)]; }, ini = n => -135 + n * 56.8, LAR = 42.8;
+  const pos = !Z ? 0 : z ? ini(z - 1) + LAR * Math.min(1, (fc - Z[z - 1]) / Math.max(1, Z[z] - Z[z - 1])) : ini(0), m = p(pos);
+  return `<div class="panel pila"><h3>Pulso</h3><svg class="aro fc" viewBox="0 0 240 196" role="img" aria-label="Pulso medio ${fc}${Z ? z ? `, zona ${z} de 5` : ', por debajo de la zona 1' : ''}">${Z ? [1, 2, 3, 4, 5].map(n => `<path d="M${p(ini(n - 1)).join(' ')}A98 98 0 0 1 ${p(ini(n - 1) + LAR).join(' ')}" class="z${n}${n === z ? ' si' : ''}"/>`).join('') + `<circle cx="${m[0]}" cy="${m[1]}" r="9"/>` : ''}<text x="120" y="72" class="a1">${Z ? z ? 'Zona ' + z : 'Bajo la zona 1' : 'Pulso medio'}</text><text x="120" y="130" class="a2">${fc}</text><text x="120" y="156" class="a1">${Z ? 'pulso medio' : 'por minuto'}</text></svg>
+  ${max ? `<p style="text-align:center">Pulso más alto: <strong>${max}</strong></p>` : ''}${tot ? `<div class="zonas">${T.map((s, i) => `<span>Zona ${i + 1}${Z ? `<small>${i === 4 ? `desde ${Z[4]}` : `${Z[i]}–${Z[i + 1] - 1}`}</small>` : ''}</span><i><b class="z${i + 1}" style="width:${(s / tot * 100).toFixed(1)}%"></b></i><span>${hms(s)}</span>`).join('')}</div><p class="soft">${Math.round((T[0] + T[1]) / tot * 100)} % del tiempo en las zonas 1 y 2, las más suaves.${Z ? ` Son tus zonas de Garmin, con un pulso máximo de ${Z[5]}. Si ese máximo no es el tuyo, corrígelo en Garmin.` : ''}</p>` : ''}</div>`;
+}
 const kmTxt = x => String(+(+x).toFixed(2)).replace('.', ',');
 function dCarrera(id, s, r) {
   const aid = `${yo}_${id}`, pub = eqEstado === 'ok' && muro.actos[aid], nB = pub ? deActo('bravos', aid).length : 0, nC = pub ? deActo('comentarios', aid).length : 0, km = r.kmPlan ?? s?.km, pct = km ? Math.round(r.km / km * 100) : 0;
   abre(`<div class="pila"><div><p class="soft">${DL[ds(dia(r.fecha))]} ${fx(r.fecha, 1)}</p><h2>${s ? esc(s.nombre) : 'Carrera'}</h2></div>${trazo(rutaDe(r))}
   <div class="grande">${kmTxt(r.km)} <small>km</small></div>${trio([[r.min > 0 ? hms(r.min * 60) : '–', 'tiempo'], [r.min > 0 ? hms(r.min * 60 / r.km) : '–', 'ritmo por km'], ...(r.rpe ? [[`<span aria-hidden="true">${carita(r.rpe)[1]}</span>`, carita(r.rpe)[2].toLowerCase()]] : [])])}
-  ${km ? `<div class="panel pila"><div class="fila" style="justify-content:space-between"><strong>Frente al plan</strong><span>${kmTxt(r.km)} de ${num(km)} km</span></div><div class="barra"><i style="width:${Math.min(100, pct)}%"></i></div><p class="soft">${pct > 105 ? `Hiciste un ${pct - 100} % más de lo previsto.` : pct >= 90 ? 'Hiciste lo previsto.' : `Hiciste el ${pct} % de lo previsto.`}</p></div>` : ''}
+  ${vPulso(r)}${km ? `<div class="panel pila"><div class="fila" style="justify-content:space-between"><strong>Frente al plan</strong><span>${kmTxt(r.km)} de ${num(km)} km</span></div><div class="barra"><i style="width:${Math.min(100, pct)}%"></i></div><p class="soft">${pct > 105 ? `Hiciste un ${pct - 100} % más de lo previsto.` : pct >= 90 ? 'Hiciste lo previsto.' : `Hiciste el ${pct} % de lo previsto.`}</p></div>` : ''}
   ${r.nota ? `<div><h3>Tu nota</h3><p style="white-space:pre-line;overflow-wrap:anywhere">${esc(r.nota)}</p></div>` : ''}${pub ? `<div class="fila"><span>${nB} ${nB === 1 ? 'bravo' : 'bravos'} · ${nC} ${nC === 1 ? 'comentario' : 'comentarios'}</span><button class="txt" data-a="alMuro" data-i="${esc(aid)}">Ver en el muro</button></div>` : ''}
   <div><button data-a="log" data-i="${esc(id)}">Editar registro</button></div>${s ? vFuerza(s, efectiva(s).s) : ''}</div>`);
 }
@@ -562,6 +573,7 @@ document.addEventListener('submit', async e => {
       const ses = todas().find(x => x.id === id), ef = ses && efectiva(ses).s, ant = datos.sesiones[id], reg = { fecha: fe, km, min: +(s / 60).toFixed(2), rpe: +d.lRpe, nota: d.lNota.trim(), hecho: true, tipo: ant?.tipo || ef?.tipo || 'libre' };
       if (reg.tipo === 'descanso') reg.tipo = 'libre';
       if (rutas.l) reg.ruta = rutas.l;
+      if (f.dataset.g || ant?.g) reg.g = f.dataset.g || ant.g;
       if (ses) reg.kmPlan = ant?.kmPlan ?? ef.km;
       const otros = { sesiones: { ...datos.sesiones } }; delete otros.sesiones[id];
       const mx = Plan.largaReciente(otros, dia(fe), datos.perfil), pasa = ses?.tipo !== 'carrera' && mx > 0 && km > mx * Plan.TOPE + .05;
