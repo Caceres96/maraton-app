@@ -30,7 +30,8 @@ async function conFirebase() {
     cambia: (p, v) => manda(F.updateDoc(ref(p), v)),
     quita: p => manda(F.deleteDoc(ref(p))),
     oyeDoc: (p, n, e) => F.onSnapshot(ref(p), { includeMetadataChanges: true }, s => n(s.exists() ? s.data() : null, s.metadata.fromCache), e),
-    oyeLista: (p, n, e) => F.onSnapshot(F.collection(db, p), s => n(Object.fromEntries(s.docs.map(d => [d.id, d.data()]))), e)
+    busca: async (p, campo, v) => (await F.getDocsFromServer(F.query(F.collection(db, p), F.where(campo, '==', v)))).docs.map(d => d.id),
+    oyeLista: (p, n, e, max) => F.onSnapshot(max ? F.query(F.collection(db, p), F.orderBy('ts', 'desc'), F.limit(max)) : F.collection(db, p), s => n(Object.fromEntries(s.docs.map(d => [d.id, d.data()]))), e)
   };
 }
 

@@ -1,4 +1,5 @@
 import { abreNube } from './nube.js';
+import { leeActividad } from './archivo.js';
 {
 const { dia, iso, ds, lunes, hoy, fisico, mental, media, riegel } = Plan;
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
@@ -20,11 +21,29 @@ const limpio = o => JSON.parse(JSON.stringify(o));
 
 /* ---------- Datos en la nube ---------- */
 let nube = null, usuario = null, yo = null, equipo = {}, miEq = null, eqEstado = '', oyeEq = null;
+let muro = { actos: {}, comentarios: {}, bravos: {} }, muroMal = false, oyeMuro = null;
 const mio = r => `usuarios/${yo}/${r}`, donde = (l, i) => mio(l === 'perfil' ? 'datos/perfil' : `${l}/${i}`);
 const guardar = async (l, i, v) => { await nube.pon(donde(l, i), limpio(v)); if (l === 'perfil') datos.perfil = v; else datos[l] = { ...datos[l], [i]: v }; pinta(); };
 const borrar = async (l, i) => { await nube.quita(donde(l, i)); const c = { ...datos[l] }; delete c[i]; datos[l] = c; pinta(); };
 const miFicha = () => `equipos/${miEq.codigo}/miembros/${yo}`;
 const fichaEquipo = async (v, parcial) => { await (parcial ? nube.cambia(miFicha(), limpio(v)) : nube.pon(miFicha(), limpio(v))); equipo = { ...equipo, [yo]: parcial ? { ...equipo[yo], ...v } : v }; pinta(); };
+const enMuro = r => `equipos/${miEq.codigo}/${r}`;
+function cierraMuro() { oyeMuro?.forEach(f => f()); oyeMuro = null; muroMal = false; muro = { actos: {}, comentarios: {}, bravos: {} }; }
+function abreMuro() {
+  if (oyeMuro) return;
+  oyeMuro = Object.entries({ actos: 60, comentarios: 200, bravos: 300 }).map(([l, max]) => nube.oyeLista(enMuro(l), v => { muro[l] = v; pinta(); }, () => { muroMal = true; pinta(); }, max));
+}
+// Primero lo que cuelga de la publicación: las reglas necesitan que aún exista para dejar borrarlo.
+async function quitaActo(aid) {
+  for (const l of ['comentarios', 'bravos']) await quitaVarios(l, await nube.busca(enMuro(l), 'acto', aid));
+  await nube.quita(enMuro('actos/' + aid));
+}
+async function quitaVarios(l, ids) { for (let i = 0; i < ids.length; i += 25) await Promise.all(ids.slice(i, i + 25).map(x => l === 'actos' ? quitaActo(x) : nube.quita(enMuro(`${l}/${x}`)))); }
+async function limpiaMuro(uid) {
+  if (muroMal) return;
+  await quitaVarios('actos', await nube.busca(enMuro('actos'), 'autor', uid));
+  for (const l of ['comentarios', 'bravos']) await quitaVarios(l, await nube.busca(enMuro(l), 'autor', uid));
+}
 function estado(t) { const e = $('#estado'); e.hidden = !t; e.textContent = t || ''; }
 const portada = (t, b = '') => { $('#nav').hidden = true; app.innerHTML = `<section class="hero"><h1>Maratón 2028</h1><p>${t}</p></section>${b ? `<section class="band"><div>${b}</div></section>` : ''}`; };
 function conecta() {
@@ -38,8 +57,8 @@ function conecta() {
   for (const l of LISTAS) nube.oyeLista(mio(l), v => { datos[l] = v; llega(l); }, mal);
   nube.oyeDoc(mio('datos/equipo'), (v, copia) => {
     if (!v && copia || eqEstado && v?.codigo === miEq?.codigo) return;
-    oyeEq?.(); oyeEq = null; miEq = v; equipo = {}; eqEstado = v ? 'carga' : 'sin';
-    if (v) oyeEq = nube.oyeLista(`equipos/${v.codigo}/miembros`, m => { equipo = m; eqEstado = m[yo] ? 'ok' : 'fuera'; if (listo) { sincroniza(); pinta(); } }, () => { eqEstado = 'fuera'; equipo = {}; pinta(); });
+    oyeEq?.(); oyeEq = null; cierraMuro(); miEq = v; equipo = {}; eqEstado = v ? 'carga' : 'sin';
+    if (v) oyeEq = nube.oyeLista(`equipos/${v.codigo}/miembros`, m => { equipo = m; eqEstado = m[yo] ? 'ok' : 'fuera'; if (m[yo]) abreMuro(); else cierraMuro(); if (listo) { sincroniza(); pinta(); } }, () => { eqEstado = 'fuera'; equipo = {}; cierraMuro(); pinta(); });
     pinta();
   }, () => {});
 }
@@ -72,7 +91,7 @@ async function entraEquipo(cod, alias, nombre) {
   try { localStorage.removeItem('invita'); } catch { }
   return true;
 }
-async function saleEquipo() { if (eqEstado === 'ok') await nube.quita(miFicha()); await nube.quita(mio('datos/equipo')); }
+async function saleEquipo() { if (eqEstado === 'ok') { await limpiaMuro(yo); await nube.quita(miFicha()); } await nube.quita(mio('datos/equipo')); }
 async function arranca() {
   try { nube = await abreNube(); } catch { return portada('No se ha podido cargar la app. Revisa la conexión.', '<button class="p" data-a="recarga">Volver a intentar</button>'); }
   if (!nube) return portada('Falta conectar la app con su base de datos. Sigue los pasos de PUBLICAR.md.');
@@ -114,6 +133,28 @@ const gente = () => Object.entries(equipo).map(([id, m]) => {
 }).sort((a, b) => (b.id === yo) - (a.id === yo) || a.alias.localeCompare(b.alias));
 const animos = () => { const G = gente(), nom = i => G.find(g => g.id === i)?.alias; return G.flatMap(g => g.animos.map(a => ({ de: g.id, deN: g.alias, para: a?.para, paraN: a?.para === 'todos' ? 'todo el equipo' : nom(a?.para), txt: String(a?.txt || '').slice(0, 140), ts: N(a?.ts) }))).filter(a => a.paraN && a.txt).sort((a, b) => b.ts - a.ts); };
 const cuando = ts => { const m = Math.max(0, Math.floor((Date.now() - ts) / 6e4)); return m < 60 ? 'hace un momento' : m < 1440 ? `hace ${Math.floor(m / 60)} h` : `hace ${Math.floor(m / 1440)} d`; };
+const TIPOS = { rodaje: 'Rodaje', larga: 'Tirada larga', calidad: 'Entreno de ritmo', hito: 'Prueba larga', carrera: 'Maratón', bici: 'Bici', nado: 'Natación', fuerza: 'Fuerza', monte: 'Senderismo', paseo: 'Caminata', otra: 'Otra actividad' };
+const OTRAS = ['bici', 'nado', 'fuerza', 'monte', 'paseo', 'otra'];
+const nombreDe = uid => String(equipo[uid]?.alias || 'Alguien').slice(0, 30);
+const deActo = (l, aid) => Object.entries(muro[l]).filter(([, x]) => x?.acto === aid).map(([id, x]) => ({ id, ...x, ts: N(x.ts) })).sort((a, b) => a.ts - b.ts);
+const cara = uid => `<span class="cara" aria-hidden="true">${esc([...nombreDe(uid)][0].toUpperCase())}</span>`;
+const dato = (t, v) => `<div><dt>${t}</dt><dd>${v}</dd></div>`;
+function tarjeta(id, a) {
+  const km = N(a.km), min = N(a.min), otra = OTRAS.includes(a.tipo), B = deActo('bravos', id), C = deActo('comentarios', id), mio = B.some(b => b.autor === yo), f = /^\d{4}-\d\d-\d\d$/.test(a.fecha) ? a.fecha : HOY(), n = hoy() - dia(f), quien = B.map(b => b.autor === yo ? 'ti' : nombreDe(b.autor));
+  return `<article class="acto" aria-label="Actividad de ${esc(nombreDe(a.autor))}"><header>${cara(a.autor)}<div><h3>${esc(nombreDe(a.autor))}${a.autor === yo ? ' <span class="soft">(tú)</span>' : ''}</h3><p class="soft">${Object.hasOwn(TIPOS, a.tipo) ? TIPOS[a.tipo] : 'Carrera'} · ${n === 0 ? 'hoy' : n === 1 ? 'ayer' : fx(f, 1)}</p></div></header>
+  ${a.txt ? `<p>${esc(String(a.txt).slice(0, 280))}</p>` : ''}<dl class="datos">${km > 0 ? dato('Distancia', String(+km.toFixed(2)).replace('.', ',') + ' <small>km</small>') : ''}${min > 0 ? dato('Tiempo', hms(min * 60)) : ''}${km > 0 && min > 0 && !otra ? dato('Ritmo', hms(min * 60 / km) + ' <small>/km</small>') : ''}</dl>
+  ${quien.length ? `<p class="soft">Bravo de ${esc(quien.slice(0, 3).join(', '))}${quien.length > 3 ? ` y ${quien.length - 3} más` : ''}</p>` : ''}
+  <div class="fila">${a.autor === yo ? '' : `<button class="${mio ? 'p' : ''}" data-a="bravo" data-i="${esc(id)}" aria-pressed="${mio}">Bravo${B.length ? ' · ' + B.length : ''}</button>`}${a.autor === yo || miEq.creador === yo ? `<button class="txt" data-a="quitaActo" data-i="${esc(id)}">Quitar del muro</button>` : ''}</div>
+  <details id="com-${esc(id)}"><summary><span>${C.length ? `${C.length} ${C.length === 1 ? 'comentario' : 'comentarios'}` : 'Comentar'}</span></summary>${C.map(c => `<div class="com">${cara(c.autor)}<div><p><strong>${esc(nombreDe(c.autor))}</strong> <span class="soft">${cuando(c.ts)}</span></p><p>${esc(String(c.txt || '').slice(0, 280))}</p>${c.autor === yo || a.autor === yo || miEq.creador === yo ? `<button class="txt" data-a="quitaCom" data-i="${esc(c.id)}">Borrar</button>` : ''}</div></div>`).join('')}
+  <form class="fila fCom" data-i="${esc(id)}"><input id="c-${esc(id)}" name="c-${esc(id)}" value="${esc(val('c-' + id))}" maxlength="280" required autocomplete="off" placeholder="Escribe un comentario" aria-label="Comentario para ${esc(nombreDe(a.autor))}"><button>Enviar</button></form></details></article>`;
+}
+const vMuro = (A, G) => {
+  const T = [...Object.entries(muro.actos).map(([id, a]) => ({ ts: N(a.ts), h: () => tarjeta(id, a) })), ...A.map(a => ({ ts: a.ts, h: () => `<article class="acto"><header>${cara(a.de)}<div><h3>${esc(a.deN)}</h3><p class="soft">Ánimos para ${a.para === yo ? 'ti' : esc(a.paraN)} · ${cuando(a.ts)}</p></div></header><p>${esc(a.txt)}</p></article>` }))].sort((a, b) => b.ts - a.ts).slice(0, 60);
+  return `<h2>Muro</h2>${muroMal ? '<p class="panel">Las actividades del muro no están disponibles ahora. El resto del equipo funciona.</p>' : `<div class="fila"><button class="p" data-a="extra">Registrar una carrera</button><button data-a="invita">Invitar</button></div>
+  <details id="otraAct"><summary><span>Publicar otro deporte</span></summary><form id="fActo" class="pila" style="padding-bottom:16px">${deReloj('oArch')}${opciones('oTipo', 'Actividad', OTRAS.map(o => [o, o === 'otra' ? 'Otra' : TIPOS[o]]))}<div class="campos">${campo('oFecha', 'Fecha', '', `type="date" max="${HOY()}"`, 'vacía = hoy')}${campo('oMin', 'Duración (min)', '', 'inputmode="numeric" required')}${campo('oKm', 'Distancia (km)', '', 'inputmode="decimal"', 'opcional')}</div>${campo('oTxt', 'Cuéntalo al equipo', '', 'maxlength="280" autocomplete="off"', 'opcional')}<p class="soft">Solo sale en el muro: no suma kilómetros a tu plan de carrera.</p><button class="p">Publicar</button></form></details>`}
+  <details id="envAni"><summary><span>Enviar ánimos</span></summary><form id="fAnimo" class="pila" style="padding-bottom:16px"><label for="aPara">Para<select id="aPara" name="aPara"><option value="todos">Todo el equipo</option>${G.filter(g => g.id !== yo).map(g => `<option value="${esc(g.id)}" ${val('aPara') === g.id ? 'selected' : ''}>${esc(g.alias)}</option>`).join('')}</select></label><div class="ops">${FRASES.map((f, i) => `<button type="button" data-a="frase" data-i="${i}">${f}</button>`).join('')}</div>${campo('aTxt', 'Mensaje', '', 'maxlength="140" required')}<button class="p">Enviar</button></form></details>
+  ${T.length ? T.map(t => t.h()).join('') : '<p class="soft">Aún no hay nada. Al registrar una carrera, deja marcada «Publicar en el muro» y aparecerá aquí.</p>'}`;
+};
 const filaAnimo = a => `<li style="padding:12px 0"><strong>${esc(a.deN)}</strong> a ${a.para === yo ? 'ti' : esc(a.paraN)} <span class="soft">${cuando(a.ts)}</span><p>${esc(a.txt)}</p></li>`;
 const FRASES = ['¡Bien hecho!', 'Hoy cuesta, pero sales igual.', 'Descansar también es entrenar.', '¿Corremos juntos esta semana?'];
 function vEquipo() {
@@ -124,12 +165,12 @@ function vEquipo() {
     return `<section class="hero"><h1>Equipo</h1><p>Corred cada uno a vuestro nivel y animaos entre todos.</p></section><section class="band"><div class="dos"><div class="pila">
   <form id="fUnir" class="panel pila"><h2>${inv ? 'Aceptar la invitación' : 'Unirme con un código'}</h2>${campo('eCod', 'Código del equipo', inv, 'maxlength="10" required autocapitalize="characters" autocomplete="off"')}${campo('alias', 'Tu nombre en el equipo', '', 'maxlength="30" required autocomplete="nickname"')}<button class="p">Entrar en el equipo</button></form>
   <form id="fCrear" class="panel pila"><h2>Crear un equipo</h2>${campo('eNom', 'Nombre del equipo', '', 'maxlength="40" required')}${campo('alias2', 'Tu nombre en el equipo', '', 'maxlength="30" required autocomplete="nickname"')}<button class="p">Crear equipo</button></form></div>
-  <div class="pila"><h3>El equipo verá</h3><p>Tu nombre, la fecha de tu carrera, tus km semanales, tus sesiones cumplidas y los ánimos que envíes.</p><h3>El equipo no verá</h3><p>Tus chequeos físicos y mentales, dolores, notas, ritmos ni evaluaciones.</p></div></div></section>`;
+  <div class="pila"><h3>El equipo verá</h3><p>Tu nombre, la fecha de tu carrera, tus km semanales, tus sesiones cumplidas, los mensajes que envíes y las actividades que publiques en el muro, con distancia, tiempo y ritmo. Al registrar cada carrera decides si se publica.</p><h3>El equipo no verá</h3><p>Tus chequeos físicos y mentales, dolores, notas, esfuerzo percibido ni evaluaciones.</p></div></div></section>`;
   }
   return `<section class="hero"><p>${esc(miEq.nombre)}</p><h1>${t ? `${h} de ${t} sesiones cumplidas` : 'Vuestra semana'}</h1><p>Entre todos, esta semana: ${num(km)} km.</p><div style="height:14px;border-radius:7px;background:#ffffff40;margin:16px auto 10px;overflow:hidden"><div style="height:100%;width:${t ? Math.min(100, h / t * 100) : 0}%;background:#fff"></div></div></section>
-  <section class="band"><div class="dos"><div class="pila"><h2>${G.length === 1 ? 'De momento estás tú' : G.length + ' personas'}</h2><div class="panel pila"><h3>Invitar</h3><p>Código: <strong>${esc(miEq.codigo)}</strong>. Quien lo tenga puede entrar, así que compártelo solo con tus amigos.</p><div><button class="p" data-a="invita">Compartir invitación</button></div></div>
-  <ul class="lista">${G.map(g => `<li style="padding:14px 0"><div class="fila" style="justify-content:space-between"><h3>${esc(g.alias)}${g.id === yo ? ' <span class="tag b" style="font-family:var(--b)">Tú</span>' : ''}</h3><span class="km">${num(g.km)} km</span></div><div style="height:10px;border-radius:5px;background:var(--panel);margin:8px 0;overflow:hidden"><div style="height:100%;width:${g.t ? Math.min(100, g.h / g.t * 100) : 0}%;background:var(--blue)"></div></div><p class="soft">${g.h} de ${g.t} sesiones${g.racha ? ` · ${g.racha} ${g.racha === 1 ? 'semana seguida' : 'semanas seguidas'} cumpliendo` : ''}${g.fecha && dia(g.fecha) >= hoy() ? ` · faltan ${dia(g.fecha) - hoy()} días` : ''}</p>${miEq.creador === yo && g.id !== yo ? `<button class="txt" data-a="expulsa" data-i="${esc(g.id)}">Quitar del equipo</button>` : ''}</li>`).join('')}</ul><p class="soft">No hay clasificación: cada barra mide el plan de cada uno, no quién corre más. Un descanso indicado por la app cuenta como cumplido.</p></div>
-  <div class="pila"><form id="fAnimo" class="panel pila"><h2>Enviar ánimos</h2><label for="aPara">Para<select id="aPara" name="aPara"><option value="todos">Todo el equipo</option>${G.filter(g => g.id !== yo).map(g => `<option value="${esc(g.id)}" ${val('aPara') === g.id ? 'selected' : ''}>${esc(g.alias)}</option>`).join('')}</select></label><div class="ops">${FRASES.map((f, i) => `<button type="button" data-a="frase" data-i="${i}">${f}</button>`).join('')}</div>${campo('aTxt', 'Mensaje', '', 'maxlength="140" required')}<button class="p">Enviar</button></form><h2>Mensajes</h2>${A.length ? `<ul class="lista">${A.map(filaAnimo).join('')}</ul>` : '<p class="soft">Todavía no hay mensajes. Manda tú el primero.</p>'}<div><button class="txt" data-a="salir">Salir del equipo</button></div></div></div></section>`;
+  <section class="band"><div class="dos"><div class="pila">${vMuro(A, G)}</div>
+  <div class="pila"><h2>${G.length === 1 ? 'De momento estás tú' : G.length + ' personas'}</h2><div class="panel pila"><h3>Invitar</h3><p>Código: <strong>${esc(miEq.codigo)}</strong>. Quien lo tenga puede entrar, así que compártelo solo con tus amigos.</p><div><button class="p" data-a="invita">Compartir invitación</button></div></div>
+  <ul class="lista">${G.map(g => `<li style="padding:14px 0"><div class="fila" style="justify-content:space-between"><h3>${esc(g.alias)}${g.id === yo ? ' <span class="tag b" style="font-family:var(--b)">Tú</span>' : ''}</h3><span class="km">${num(g.km)} km</span></div><div style="height:10px;border-radius:5px;background:var(--panel);margin:8px 0;overflow:hidden"><div style="height:100%;width:${g.t ? Math.min(100, g.h / g.t * 100) : 0}%;background:var(--blue)"></div></div><p class="soft">${g.h} de ${g.t} sesiones${g.racha ? ` · ${g.racha} ${g.racha === 1 ? 'semana seguida' : 'semanas seguidas'} cumpliendo` : ''}${g.fecha && dia(g.fecha) >= hoy() ? ` · faltan ${dia(g.fecha) - hoy()} días` : ''}</p>${miEq.creador === yo && g.id !== yo ? `<button class="txt" data-a="expulsa" data-i="${esc(g.id)}">Quitar del equipo</button>` : ''}</li>`).join('')}</ul><p class="soft">No hay clasificación: cada barra mide el plan de cada uno, no quién corre más. Un descanso indicado por la app cuenta como cumplido.</p><div><button class="txt" data-a="salir">Salir del equipo</button></div></div></div></section>`;
 }
 
 /* ---------- Gráficos ---------- */
@@ -177,6 +218,7 @@ const val = (n, d = '') => borr[n] ?? d;
 const campo = (n, t, d = '', at = '', ay = '') => `<label for="${n}">${t}${ay ? ` <span class="soft">${ay}</span>` : ''}<input id="${n}" name="${n}" value="${esc(val(n, d))}" ${at}></label>`;
 const escala = (n, t, a, b) => `<fieldset><legend>${t}</legend><div class="esc">${[1, 2, 3, 4, 5].map(i => `<label><input type="radio" id="${n}-${i}" name="${n}" value="${i}" ${+val(n) === i ? 'checked' : ''}>${i}</label>`).join('')}</div><div class="ext"><span>${a}</span><span>${b}</span></div></fieldset>`;
 const opciones = (n, t, ops, d) => `<fieldset><legend>${t}</legend><div class="ops">${ops.map(([v, x]) => `<label><input type="radio" id="${n}-${v}" name="${n}" value="${v}" ${String(val(n, d)) === String(v) ? 'checked' : ''}>${x}</label>`).join('')}</div></fieldset>`;
+const deReloj = id => `<details id="d-${id}"><summary><span>Importar de Garmin u otro reloj</span></summary><div class="pila" style="padding-bottom:16px"><label for="${id}">Archivo de la actividad<input type="file" id="${id}" data-f></label><p class="soft">En Garmin Connect, desde el ordenador: abre la actividad, rueda dentada, Exportar original o TCX. También vale GPX. El archivo no se sube: solo se copian fecha, distancia y tiempo.</p><p class="leido" role="status" style="font-weight:600" hidden></p></div></details>`;
 const casilla = (n, t, d) => `<label class="chk" for="${n}"><input type="checkbox" id="${n}" name="${n}" ${val(n, d) ? 'checked' : ''}><span>${t}</span></label>`;
 const ESC = [['energia', 'Energía', 'Agotado', 'Lleno'], ['sueno', 'Sueño de anoche', 'Muy malo', 'Muy bueno'], ['piernas', 'Piernas', 'Muy cargadas', 'Frescas'], ['animo', 'Ánimo', 'Muy bajo', 'Muy bueno'], ['calma', 'Calma', 'Muy estresado', 'Tranquilo'], ['ganas', 'Ganas de entrenar', 'Ninguna', 'Muchas']];
 
@@ -213,7 +255,8 @@ function vHoy() {
   const J = { avanza: 'Avanza', mantiene: 'Se mantiene', baja: 'Baja' }[S.juicio.d], L0 = dia(S.ini);
   const tira = D.map((n, i) => { const x = S.sesiones.find(q => q.d === L0 + i), y = x && datos.sesiones[x.id]; return `<button ${x ? `data-a="ses" data-i="${x.id}"` : 'disabled'} class="${L0 + i === H ? 'hoy ' : ''}${y?.hecho ? 'ok' : ''}" aria-label="${DL[i]}: ${x ? esc(x.nombre) + ', ' + num(x.km) + ' km' + (y?.hecho ? ', hecha' : '') : 'descanso'}">${n}<b>${x ? num(x.km) : '·'}</b>${y ? (y.hecho ? 'hecha' : 'no') : x ? 'km' : ''}</button>`; }).join('');
   const EV = { test: 'Esta semana toca test. Es tu evaluación para medir la mejora.', control: 'Esta semana toca control suave: mismo recorrido y mismo esfuerzo que otras veces.', hito: 'Esta semana hay una prueba larga: mide dónde estás.' }[S.ev];
-  const rec = animos().filter(a => a.de !== yo && (a.para === yo || a.para === 'todos') && Date.now() - a.ts < 3 * 864e5).slice(0, 2);
+  const rec = animos().filter(a => a.de !== yo && (a.para === yo || a.para === 'todos') && Date.now() - a.ts < 3 * 864e5)
+    .concat(Object.values(muro.comentarios).filter(c => c.autor !== yo && muro.actos[c.acto]?.autor === yo && Date.now() - N(c.ts) < 3 * 864e5).map(c => ({ deN: nombreDe(c.autor), para: yo, ts: N(c.ts), txt: String(c.txt || '').slice(0, 280) }))).sort((a, b) => b.ts - a.ts).slice(0, 3);
   if (rec.length && equipo[yo]) izq = `<div class="panel"><h3>Te animan</h3><ul class="lista">${rec.map(filaAnimo).join('')}</ul></div>` + izq;
   return hero + `<section class="band"><div class="dos"><div class="pila">${izq}</div><div class="pila"><h2>Semana ${S.w + 1} de ${plan.K + 1}</h2><p><strong>${S.fase}${S.descarga ? ', semana de descarga' : ''}.</strong> ${num(kmSemana(S.ini))} de ${num(S.km)} km hechos.</p><div class="sem">${tira}</div><p><strong>${S.descarga ? 'Carga reducida' : J}:</strong> ${esc(S.juicio.por)}${S.descarga ? ' Aun así, toca una semana ligera para asimilar el trabajo.' : ''}</p>${EV ? `<p class="panel">${EV}</p>` : ''}<p class="soft"><strong>Para la cabeza:</strong> ${MENTE[S.w % MENTE.length]}</p></div></div></section>`;
 }
@@ -263,13 +306,13 @@ function perfilForm(nuevo) {
   <fieldset><legend>Días para correr <span class="soft">elige de 3 a 5</span></legend><div class="ops">${D.map((d, i) => `<label><input type="checkbox" id="dia-${i}" name="dias" value="${i}" ${dias.includes(i) ? 'checked' : ''}>${d}</label>`).join('')}</div></fieldset>
   ${opciones('diaLargo', 'Día de la tirada larga', D.map((d, i) => [i, d]), p.diaLargo)}
   ${casilla('salud', 'No tengo enfermedades cardiacas, dolor en el pecho al esforzarme ni una lesión activa; si los tengo, lo consultaré con un médico antes de empezar', p.salud)}
-  ${nuevo ? casilla('consiente', 'Acepto que la app guarde mis datos de entrenamiento y de estado físico y mental para ajustar mi plan. Puedo borrarlos cuando quiera') + '<p class="soft">Se guardan en Firebase (Google). Otros usuarios no pueden leerlos; quien administra la app tiene acceso técnico a la base de datos.</p>' : ''}
+  ${nuevo ? casilla('consiente', 'Acepto que la app guarde mis datos de entrenamiento y de estado físico y mental para ajustar mi plan. Puedo borrarlos cuando quiera') + '<p class="soft">Se guardan en Firebase (Google). Tu equipo solo ve lo que publiques y tu resumen semanal; quien administra la app tiene acceso técnico a la base de datos.</p>' : ''}
   <p id="fErr" role="alert" style="color:var(--hot);font-weight:600"></p>
   <button class="p">${nuevo ? 'Crear mi plan' : 'Recalcular desde hoy'}</button>${nuevo ? '' : '<p class="soft">Lo que ya registraste se conserva.</p>'}</form>`;
 }
 const BASES = [['Tope de distancia', 'Ninguna carrera del plan supera en más de un 10 % la más larga de tus últimos 30 días, salvo el maratón. En un estudio con unos 5200 corredores, pasar de ahí se asoció con más lesiones. Por debajo del 10 % tampoco hay riesgo cero.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110'], ['Percepción del estado', 'Una revisión de 56 estudios encontró que cómo se siente el deportista refleja la carga con más sensibilidad que las medidas objetivas.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4789708'], ['Cansancio mental', 'Empeora la resistencia sobre todo porque el esfuerzo se percibe mayor. Por eso, con el cuerpo bien y la cabeza cansada, se quitan los objetivos de ritmo antes que los kilómetros.', 'https://pubmed.ncbi.nlm.nih.gov/28044281/'], ['Estimación de maratón', 'La fórmula de Riegel fue demasiado optimista para la mitad de los corredores populares. Por eso ves un rango.', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5000509']];
 const traer = () => `<details><summary><span>Traer datos de otra copia</span></summary><form id="fTraer" class="pila" style="padding-bottom:16px"><label for="copia">Pega aquí el texto de «Copiar mis datos»<textarea id="copia" rows="4" required></textarea></label><p class="soft">Se añade a lo que tengas. Tu plan pasa a ser el de la copia. Al traerla, aceptas que la app guarde esos datos.</p><button class="p">Traer datos</button></form></details>`;
-const vAjustes = () => `<section class="band"><div class="pila"><h1>Ajustes</h1></div></section><section class="band" style="padding-top:0"><div class="dos">${perfilForm(false)}<div class="pila"><h2>En qué se basa</h2>${BASES.map(b => `<div><h3>${b[0]}</h3><p>${b[1]} <a href="${b[2]}">Ver estudio</a></p></div>`).join('')}<p class="soft">Los umbrales del chequeo, el reparto semanal y las fases son reglas prácticas de esta app, no una pauta médica validada.</p><h2>Copia de seguridad</h2><p>Copia todos tus datos como texto para guardarlos donde quieras.</p><div><button data-a="copia">Copiar mis datos</button></div>${traer()}<h2>Cuenta</h2><p>${esc(usuario?.correo || '')}</p><p class="soft">Tus datos: se guardan en Firebase (Google). Otros usuarios no pueden leerlos; quien administra la app tiene acceso técnico a la base de datos.</p><div class="fila"><button data-a="sal">Cerrar sesión</button><button class="mal" data-a="dBorra">Borrar mi cuenta</button></div></div></div></section>`;
+const vAjustes = () => `<section class="band"><div class="pila"><h1>Ajustes</h1></div></section><section class="band" style="padding-top:0"><div class="dos">${perfilForm(false)}<div class="pila"><h2>En qué se basa</h2>${BASES.map(b => `<div><h3>${b[0]}</h3><p>${b[1]} <a href="${b[2]}">Ver estudio</a></p></div>`).join('')}<p class="soft">Los umbrales del chequeo, el reparto semanal y las fases son reglas prácticas de esta app, no una pauta médica validada.</p><h2>Copia de seguridad</h2><p>Copia todos tus datos como texto para guardarlos donde quieras.</p><div><button data-a="copia">Copiar mis datos</button></div>${traer()}<h2>Cuenta</h2><p>${esc(usuario?.correo || '')}</p><p class="soft">Tus datos: se guardan en Firebase (Google). Tu equipo solo ve lo que publiques y tu resumen semanal; quien administra la app tiene acceso técnico a la base de datos.</p><div class="fila"><button data-a="sal">Cerrar sesión</button><button class="mal" data-a="dBorra">Borrar mi cuenta</button></div></div></div></section>`;
 
 /* ---------- Diálogos ---------- */
 function abre(h) { dlg.innerHTML = h; if (!dlg.open) dlg.showModal(); }
@@ -281,9 +324,11 @@ function dSesion(id) {
 function dLog(id) {
   const extra = id === 'nueva', r = datos.sesiones[id], s = todas().find(x => x.id === id), e = s && efectiva(s).s;
   const b = r?.hecho ? r : {}; borr.lFecha = r?.fecha || s?.fecha || ''; borr.lKm = b.km !== undefined ? num(b.km, 2) : ''; borr.lTiempo = b.min ? hms(b.min * 60) : ''; borr.lRpe = b.rpe || ''; borr.lNota = b.nota || '';
-  abre(`<form id="fLog" data-i="${esc(id)}" class="pila"><h2>${extra ? 'Registrar una carrera' : 'Registrar ' + esc((s?.nombre || 'carrera').toLowerCase())}</h2>${e?.km ? `<p class="soft">Previsto: ${num(e.km)} km</p>` : ''}<div class="campos">${campo('lFecha', 'Fecha', '', `type="date" max="${HOY()}"`, extra ? 'vacía = hoy' : '')}${campo('lKm', 'Distancia (km)', '', 'inputmode="decimal" required')}${campo('lTiempo', 'Tiempo', '', 'required placeholder="42:10"', 'min:seg')}</div>
+  const conMuro = eqEstado === 'ok' && !muroMal, pub = r?.muro?.c === miEq?.codigo ? r.muro : null; borr.lMuro = r?.hecho ? !!pub : true; borr.lTxt = pub?.txt || '';
+  abre(`<form id="fLog" data-i="${esc(id)}" ${extra ? 'data-nueva="1"' : ''} class="pila"><h2>${extra ? 'Registrar una carrera' : 'Registrar ' + esc((s?.nombre || 'carrera').toLowerCase())}</h2>${e?.km ? `<p class="soft">Previsto: ${num(e.km)} km</p>` : ''}${r?.hecho ? '' : deReloj('lArch')}<div class="campos">${campo('lFecha', 'Fecha', '', `type="date" max="${HOY()}"`, extra ? 'vacía = hoy' : '')}${campo('lKm', 'Distancia (km)', '', 'inputmode="decimal" required')}${campo('lTiempo', 'Tiempo', '', 'required placeholder="42:10"', 'min:seg')}</div>
   <fieldset><legend>Esfuerzo percibido</legend><div class="esc">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<label><input type="radio" id="lRpe-${i}" name="lRpe" value="${i}" ${+borr.lRpe === i ? 'checked' : ''}>${i}</label>`).join('')}</div><div class="ext"><span>1, paseo</span><span>10, máximo</span></div></fieldset>
-  <label for="lNota">Nota <span class="soft">opcional</span><textarea id="lNota" name="lNota" rows="2">${esc(borr.lNota)}</textarea></label><p id="fErr" role="alert" style="color:var(--hot);font-weight:600"></p><div class="fila"><button class="p">Guardar</button><button type="button" data-a="cierra">Cancelar</button>${r ? `<button type="button" class="mal" data-a="borraLog" data-i="${esc(id)}">Borrar registro</button>` : ''}</div></form>`);
+  ${conMuro ? `<div class="panel pila">${casilla('lMuro', 'Publicar en el muro del equipo: distancia, tiempo y ritmo')}${campo('lTxt', 'Cuéntalo al equipo', '', 'maxlength="280" autocomplete="off"', 'opcional')}</div>` : ''}
+  <label for="lNota">Nota <span class="soft">opcional, solo la ves tú</span><textarea id="lNota" name="lNota" rows="2">${esc(borr.lNota)}</textarea></label><p id="fErr" role="alert" style="color:var(--hot);font-weight:600"></p><div class="fila"><button class="p">Guardar</button><button type="button" data-a="cierra">Cancelar</button>${r ? `<button type="button" class="mal" data-a="borraLog" data-i="${esc(id)}">Borrar registro</button>` : ''}</div></form>`);
 }
 
 /* ---------- Pintado ---------- */
@@ -362,7 +407,14 @@ document.addEventListener('submit', async e => {
       if (ses) reg.kmPlan = ant?.kmPlan ?? ef.km;
       const otros = { sesiones: { ...datos.sesiones } }; delete otros.sesiones[id];
       const mx = Plan.largaReciente(otros, dia(fe), datos.perfil), pasa = ses?.tipo !== 'carrera' && mx > 0 && km > mx * Plan.TOPE + .05;
-      if (await intenta(() => guardar('sesiones', id === 'nueva' ? 'x' + fe + '-' + Date.now().toString(36) : id, reg), pasa ? `Guardado. Has superado en un ${Math.round((km / mx - 1) * 100)} % tu carrera más larga reciente. Tómate los próximos días con calma.` : 'Guardado.')) { dlg.close(); pinta(true); }
+      const sid = id === 'nueva' ? 'x' + fe + '-' + Date.now().toString(36) : id, conMuro = !!f.elements.lMuro, antes = ant?.muro?.c === miEq?.codigo ? ant?.muro : null;
+      if (!conMuro) { if (ant?.muro) reg.muro = ant.muro; } else if (d.lMuro) reg.muro = { c: miEq.codigo, txt: d.lTxt.trim(), ts: antes?.ts || Date.now() };
+      const aid = `${yo}_${sid}`;
+      if (conMuro && antes && !reg.muro && !await intenta(() => quitaActo(aid))) return;   // antes de guardar: si falla, se puede repetir
+      if (await intenta(() => guardar('sesiones', sid, reg), pasa ? `Guardado. Has superado en un ${Math.round((km / mx - 1) * 100)} % tu carrera más larga reciente. Tómate los próximos días con calma.` : 'Guardado.')) {
+        dlg.close(); pinta(true);
+        if (reg.muro && conMuro && !await intenta(() => nube.pon(enMuro('actos/' + aid), { autor: yo, tipo: reg.tipo, fecha: fe, km, min: reg.min, txt: reg.muro.txt, ts: reg.muro.ts }))) aviso('Tu carrera está guardada, pero no se ha publicado en el muro. Edita el registro y guárdalo otra vez.');
+      }
     }
     if (f.id === 'fUnir' || f.id === 'fCrear') {
       const crea = f.id === 'fCrear', alias = (crea ? d.alias2 : d.alias).trim(), cod = crea ? codigo() : d.eCod.trim().toUpperCase(), nom = crea ? d.eNom.trim() : '';
@@ -402,12 +454,44 @@ document.addEventListener('submit', async e => {
         await nube.quita(donde('perfil')); yo = null; await nube.borraCuenta(); location.reload();
       } catch { err('No se ha terminado de borrar. Recarga la página y repite.'); }
     }
+    if (f.id === 'fActo') {
+      const min = lee(d.oMin), km = d.oKm.trim() ? lee(d.oKm) : 0;
+      if (!OTRAS.includes(d.oTipo)) return aviso('Elige la actividad.');
+      if (!min || min <= 0 || min > 1440) return aviso('Escribe la duración en minutos.');
+      if (km === null || km < 0 || km > 400) return aviso('Revisa la distancia.');
+      const fe = d.oFecha || HOY(); if (dia(fe) > hoy()) return aviso('La fecha no puede ser futura.');
+      if (await intenta(() => nube.pon(enMuro(`actos/${yo}_o${Date.now().toString(36)}`), { autor: yo, tipo: d.oTipo, fecha: fe, km, min, txt: d.oTxt.trim(), ts: Date.now() }), 'Publicado en el muro.')) { olvida(['oTipo', 'oFecha', 'oMin', 'oKm', 'oTxt']); pinta(true); if ($('#otraAct')) $('#otraAct').open = false; }
+    }
+    if (f.classList.contains('fCom')) {
+      const aid = f.dataset.i, k = 'c-' + aid, txt = String(d[k] || '').trim(); if (!txt) return aviso('Escribe un comentario.');
+      if (await intenta(() => nube.pon(enMuro(`comentarios/${yo}_${Date.now().toString(36)}`), { autor: yo, acto: aid, txt, ts: Date.now() }))) { olvida([k]); pinta(true); }
+    }
     if (f.id === 'fAnimo') {
       const txt = d.aTxt.trim(), m = equipo[yo]; if (!txt || !m) return aviso('Escribe un mensaje.');
-      if (await intenta(() => fichaEquipo({ ...m, animos: [{ para: d.aPara, txt, ts: Date.now() }, ...lista(m.animos)].slice(0, 20) }), 'Ánimos enviados.')) { olvida(['aTxt']); pinta(true); }
+      if (await intenta(() => fichaEquipo({ ...m, animos: [{ para: d.aPara, txt, ts: Date.now() }, ...lista(m.animos)].slice(0, 20) }), 'Ánimos enviados.')) { olvida(['aTxt']); pinta(true); if ($('#envAni')) $('#envAni').open = false; }
     }
     if (f.id === 'fLog' || f.id === 'fPerfil') sincroniza();
   } finally { ocupado = false; }
+});
+// Archivo del reloj: rellena el formulario, y la persona revisa y guarda.
+document.addEventListener('change', async e => {
+  const t = e.target; if (!t.matches('[data-f]') || !t.files[0]) return;
+  const f = t.form, p = f.querySelector('.leido'), di = x => { p.hidden = false; p.textContent = x; }, pon = (n, v) => { const c = f.elements[n]; c.value = borr[n] = v; };
+  let a; try { a = await leeActividad(t.files[0]); } catch (x) { t.value = ''; return di(x.message); }
+  if (!f.isConnected) return aviso('La pantalla ha cambiado. Vuelve a elegir el archivo.');
+  const c = a.cuando, fe = `${c.getFullYear()}-${String(c.getMonth() + 1).padStart(2, '0')}-${String(c.getDate()).padStart(2, '0')}`, km = a.km > 0 ? String(+a.km.toFixed(2)).replace('.', ',') : '';
+  const leido = `Leído: ${fx(fe, 1)}, ${km ? km + ' km en ' : ''}${hms(a.seg)}.${a.pausas ? ' En GPX el tiempo incluye las pausas.' : ''}`;
+  if (f.id === 'fActo') {
+    if (a.tipo === 'correr') return di('Es una carrera. Usa «Registrar una carrera» para que cuente en tu plan.');
+    pon('oFecha', fe); pon('oMin', num(a.seg / 60)); pon('oKm', km); $('#oTipo-' + a.tipo).checked = true; borr.oTipo = a.tipo;
+    return di(leido + ' Revisa y publica.');
+  }
+  if (a.tipo !== 'correr' && a.tipo !== 'otra') return di('Ese archivo es de otro deporte. No se añade como carrera: publícalo en Equipo, «Publicar otro deporte».');
+  pon('lFecha', fe); pon('lKm', km); pon('lTiempo', hms(a.seg));
+  const igual = Object.values(datos.sesiones).some(r => r.hecho && r.fecha === fe && Math.abs(r.km - a.km) < .2);
+  // Si ese día había una sesión sin registrar, esta carrera es esa sesión.
+  if (f.dataset.nueva) { const s = todas().find(x => x.fecha === fe && !datos.sesiones[x.id]); f.dataset.i = s && !igual ? s.id : 'nueva'; if (s && !igual) return di(`${leido} Contará como tu sesión de ese día: ${s.nombre.toLowerCase()}. Elige el esfuerzo y guarda.`); }
+  di(leido + (igual ? ' Ojo: ya tienes una carrera igual ese día.' : ' Elige el esfuerzo y guarda.'));
 });
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const { a, i } = b.dataset;
@@ -420,7 +504,13 @@ document.addEventListener('click', async e => {
   if (a === 'original') { const c = datos.chequeos[HOY()]; intenta(() => guardar('chequeos', HOY(), { ...c, original: !c.original })); }
   if (a === 'rechequeo') { const c = datos.chequeos[HOY()]; await intenta(() => borrar('chequeos', HOY())); borr = { ...borr, ...c }; pinta(true); }
   if (a === 'nohecha') { const s = todas().find(x => x.id === i), ef = efectiva(s).s; if (await intenta(() => guardar('sesiones', i, { fecha: s.fecha, km: 0, min: 0, rpe: 0, hecho: false, tipo: s.tipo, kmPlan: ef.km }), 'Anotado. No hace falta recuperarla.')) dlg.close(); }
-  if (a === 'borraLog') { if (b.dataset.ok) { if (await intenta(() => borrar('sesiones', i), 'Registro borrado.')) dlg.close(); } else { b.dataset.ok = 1; b.textContent = 'Pulsa otra vez para borrar'; } }
+  if (a === 'bravo') { const id = `${i}_${yo}`; if (muro.bravos[id]) intenta(() => nube.quita(enMuro('bravos/' + id))); else intenta(() => nube.pon(enMuro('bravos/' + id), { autor: yo, acto: i, ts: Date.now() })); }
+  if (a === 'quitaCom') { if (b.dataset.ok) intenta(() => nube.quita(enMuro('comentarios/' + i)), 'Comentario borrado.'); else { b.dataset.ok = 1; b.textContent = '¿Seguro? Borrar'; } }
+  if (a === 'quitaActo') {
+    if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Pulsa otra vez para quitar'; }
+    else { const r = i.startsWith(yo + '_') && datos.sesiones[i.slice(yo.length + 1)]; intenta(async () => { await quitaActo(i); if (r) await guardar('sesiones', i.slice(yo.length + 1), { ...r, muro: undefined }); }, r ? 'Quitada del muro. La carrera sigue en tu registro.' : 'Quitada del muro.'); }
+  }
+  if (a === 'borraLog') { if (b.dataset.ok) { const r = datos.sesiones[i]; if (await intenta(async () => { if (eqEstado === 'ok' && !muroMal && r?.muro?.c === miEq.codigo) await quitaActo(`${yo}_${i}`); await borrar('sesiones', i); }, 'Registro borrado.')) dlg.close(); } else { b.dataset.ok = 1; b.textContent = 'Pulsa otra vez para borrar'; } }
   if (a === 'borraTest') { if (b.dataset.ok) intenta(() => borrar('tests', i), 'Evaluación borrada.'); else { b.dataset.ok = 1; b.textContent = '¿Seguro? Borrar'; } }
   if (a === 'mueve') {
     const s = todas().find(x => x.id === i), n = dia(b.dataset.d), dura = x => ['larga', 'calidad', 'test', 'hito'].includes(x.tipo), choca = dura(s) && todas().some(x => x.id !== i && dura(x) && Math.abs(x.d - n) === 1);
@@ -431,14 +521,14 @@ document.addEventListener('click', async e => {
   if (a === 'google') { try { await nube.google(); } catch (x) { err(errAcceso(x)); } }
   if (a === 'recupera') { const c = $('#aCorreo').value.trim(); if (!c) return err('Escribe tu correo y vuelve a pulsar.'); try { await nube.recupera(c); err('Si hay una cuenta con ese correo, recibirás un enlace. Mira también en spam.'); } catch (x) { err(errAcceso(x)); } }
   if (a === 'sal') { if (!navigator.onLine) return aviso('Conéctate antes de cerrar sesión, para no perder cambios.'); yo = null; try { await nube.salir(); } catch { } location.reload(); }
-  if (a === 'dBorra') abre(`<form id="fBorra" class="pila"><h2>Borrar mi cuenta</h2><p>Se borran tu plan, chequeos, sesiones, evaluaciones y tu ficha de equipo. No se puede deshacer.</p>${usuario.clave ? '<label for="bClave">Contraseña<input id="bClave" type="password" autocomplete="current-password" required></label>' : '<p>Te pediremos confirmar con Google.</p>'}<p id="fErr" role="alert" style="color:var(--hot);font-weight:600"></p><div class="fila"><button class="mal">Borrar todo</button><button type="button" data-a="cierra">Cancelar</button></div></form>`);
+  if (a === 'dBorra') abre(`<form id="fBorra" class="pila"><h2>Borrar mi cuenta</h2><p>Se borran tu plan, chequeos, sesiones, evaluaciones, tu ficha de equipo y tus publicaciones del muro. No se puede deshacer.</p>${usuario.clave ? '<label for="bClave">Contraseña<input id="bClave" type="password" autocomplete="current-password" required></label>' : '<p>Te pediremos confirmar con Google.</p>'}<p id="fErr" role="alert" style="color:var(--hot);font-weight:600"></p><div class="fila"><button class="mal">Borrar todo</button><button type="button" data-a="cierra">Cancelar</button></div></form>`);
   if (a === 'invita') {
     const t = { title: 'Maratón 2028', text: `Únete a mi equipo «${miEq.nombre}» para entrenar juntos.`, url: enlace() };
     try { if (navigator.share) await navigator.share(t); else { await navigator.clipboard.writeText(`${t.text} ${t.url}`); aviso('Invitación copiada. Pégala donde quieras.'); } } catch (x) { if (x?.name !== 'AbortError') aviso(`Copia este enlace: ${t.url}`); }
   }
-  if (a === 'expulsa') { if (b.dataset.ok) intenta(() => nube.quita(`equipos/${miEq.codigo}/miembros/${i}`), 'Ya no está en el equipo.'); else { b.dataset.ok = 1; b.textContent = 'Pulsa otra vez para quitar'; } }
+  if (a === 'expulsa') { if (b.dataset.ok) intenta(async () => { await limpiaMuro(i); await nube.quita(`equipos/${miEq.codigo}/miembros/${i}`); }, 'Ya no está en el equipo.'); else { b.dataset.ok = 1; b.textContent = 'Pulsa otra vez para quitar'; } }
   if (a === 'olvidaEq') intenta(saleEquipo);
-  if (a === 'salir') { if (b.dataset.ok) intenta(saleEquipo, 'Has salido. Se han borrado tu ficha y tus mensajes; tu plan sigue igual.'); else { b.dataset.ok = 1; b.textContent = 'Pulsa otra vez para salir'; } }
+  if (a === 'salir') { if (b.dataset.ok) intenta(saleEquipo, 'Has salido. Se han borrado tu ficha, tus mensajes y tus publicaciones; tu plan sigue igual.'); else { b.dataset.ok = 1; b.textContent = 'Pulsa otra vez para salir'; } }
   if (['nohecha', 'borraLog', 'mueve'].includes(a)) sincroniza();
   if (a === 'copia') { try { await navigator.clipboard.writeText(JSON.stringify(datos, null, 1)); aviso('Datos copiados.'); } catch { aviso('El navegador no ha permitido copiar.'); } }
 });
