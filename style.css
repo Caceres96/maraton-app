@@ -42,6 +42,11 @@ fieldset{border:0;padding:0;margin:0}
 .caras label{padding:10px 4px;gap:2px}
 .caras button{display:grid;place-items:center;gap:2px;padding:10px 4px;text-align:center}
 .fz{margin:0;padding-left:22px;display:grid;gap:10px}
+.fz .ok{color:var(--soft)}
+.vid{display:grid;gap:8px}.vid button{position:relative;display:block;padding:0;border:0;border-radius:12px;overflow:hidden;width:100%;aspect-ratio:16/9;background:#000}
+.vid img{width:100%;height:100%;object-fit:cover;display:block}
+.play{position:absolute;inset:0;margin:auto;width:68px;height:68px;border-radius:50%;background:#0009;color:#fff;font-size:28px;display:grid;place-items:center;padding-left:5px}
+.lector{width:100%;aspect-ratio:16/9;border:0;border-radius:10px;background:#000}
 .emo{font-size:34px;line-height:1.15}
 .caras small{font-size:13px;line-height:1.25}
 .ext{display:flex;justify-content:space-between;font-size:14px;color:var(--soft);margin-top:3px}
@@ -69,6 +74,8 @@ nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(
 nav a{display:grid;place-items:center;min-height:60px;color:var(--soft);text-decoration:none;font-weight:600;font-size:15px;border-top:4px solid transparent}
 nav a[aria-current]{color:var(--blue);border-top-color:var(--blue)}
 dialog{border:0;border-radius:14px;padding:22px;width:min(560px,calc(100vw - 24px));max-height:88dvh;overflow:auto;background:var(--bg);color:var(--ink)}
+dialog .atras{position:sticky;top:0;z-index:2;display:block;width:44px;height:44px;margin:-8px -8px -36px auto;padding:0;border-color:transparent;border-radius:50%;background:var(--bg);font-size:28px;line-height:1}
+.atras+.pila>:first-child{padding-right:48px}
 dialog::backdrop{background:#060b1ab0}
 #aviso{position:fixed;left:16px;right:16px;bottom:76px;margin:auto;max-width:560px;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;z-index:9}
 #estado{background:var(--hot);color:var(--onb);padding:10px 16px;font-weight:600}

@@ -258,7 +258,7 @@ const VID = {
   piernas0: ['PDkT8z_uiyg', 'Piernas para principiantes', '20 min', 'Necesitas una silla. Movimientos lentos y controlados.'],
   core0: ['EBwbagwN9HM', 'Abdomen para principiantes', '12 min', 'Si notas la zona lumbar, para y descansa.'],
   piernas: ['1rrYpnslXqI', 'Piernas y glúteos', '11 min', 'Sentadillas y zancadas. Cuando te resulte fácil, hazlo con una mochila cargada.'],
-  gemelos: ['hzDjRsrP_Ig', 'Pantorrillas, solo hasta el minuto 11', '10 min', 'Para antes de la comba: los saltos vienen más adelante.'],
+  gemelos: ['hzDjRsrP_Ig', 'Pantorrillas, solo hasta el minuto 11', '10 min', 'Se detiene antes de la comba: los saltos vienen más adelante.', 680],
   saltos: ['hzDjRsrP_Ig', 'Pantorrillas y comba, el vídeo entero', '17 min', 'La comba es la parte de saltos: bajitos y suaves. Si algo molesta, para.'],
   femorales: ['jzFXQvKc1ek', 'Femorales', '14 min', 'Sáltate el ejercicio en que hay que sujetar los pies si no tienes dónde o te cuesta.'],
   core: ['B2UK3aTTUQ0', 'Abdomen', '10 min', 'A tu ritmo: mejor pocas repeticiones bien hechas.'],
@@ -268,14 +268,31 @@ const VID = {
 const RUT = { aprender: { A: ['piernas0'], B: ['core0'] }, fuerza: { A: ['piernas', 'gemelos'], B: ['femorales', 'core'] }, saltos: { A: ['piernas', 'saltos'], B: ['femorales', 'core'] }, mantener: { A: ['piernas'], B: ['core'] } };
 const ETAPA = { aprender: 'Etapa 1: aprender los movimientos.', fuerza: 'Etapa 2: ganar fuerza.', saltos: 'Etapa 3: fuerza con saltos suaves.', mantener: 'Mantener lo ganado, sin cansarte.' };
 const video = k => `<a href="https://www.youtube.com/watch?v=${VID[k][0]}" target="_blank" rel="noopener noreferrer">${VID[k][1]}</a>`;
+function fuerzaDe(s, ef = s) {
+  const c = datos.chequeos[s.fecha]; if (!s.fuerza || c && (c.dolor !== 'no' || c.alarma)) return null;
+  const f = Plan.fuerza(ef, plan.semanas.find(w => w.sesiones.some(x => x.id === s.id)), datos);
+  return f && { ...f, B: RUT[f.etapa][f.v].slice(0, f.corta ? 1 : 2) };
+}
+// El vídeo se abre en la ventana, no en la página: así no se corta cuando la app se actualiza.
+function dVideo(k, ses) {
+  const [id, t, min, nota, fin] = VID[k];
+  abre(`<div class="pila"><h2>${t}</h2><iframe class="lector" src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0${fin ? '&end=' + fin : ''}" title="Vídeo: ${t}, de Chuy Almada" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><p>${min}. ${nota}</p><p class="soft">Vídeo de Chuy Almada. Si no se ve aquí, <a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener noreferrer">ábrelo en YouTube</a>.</p></div>`, ses);
+}
+dlg.addEventListener('close', () => { if (!dlg.open && dlg.querySelector('iframe')) dlg.innerHTML = ''; });
+// Orden del día, solo cuando hay fuerza
+function vOrden(s, e, r) {
+  const f = fuerzaDe(s, e), h = datos.fuerzas[s.fecha]; if (!f && !h || !e.km) return '';
+  const li = (ok, t) => `<li${ok ? ' class="ok"' : ''}>${t}${ok ? ' <span aria-label="hecho">✓</span>' : ''}</li>`;
+  return `<div class="res mente"><h2>Hoy: correr y fuerza</h2><ol class="fz">${li(datos.chequeos[s.fecha], 'Chequeo rápido')}${li(r?.hecho, `<strong>Corre</strong> ${num(e.km)} km`)}${li(h, `<strong>Después, fuerza</strong>${f ? `: ${f.B.map(k => VID[k][1].split(',')[0].toLowerCase()).join(' y ')}. <button class="txt" data-a="baja">Ver ${f.B.length > 1 ? 'los vídeos' : 'el vídeo'}</button>` : ''}`)}</ol></div>`;
+}
 function vFuerza(s, ef = s) {
-  const sem = plan.semanas.find(w => w.sesiones.some(x => x.id === s.id)), hecha = datos.fuerzas[s.fecha], c = datos.chequeos[s.fecha];
+  const hecha = datos.fuerzas[s.fecha], c = datos.chequeos[s.fecha];
   if (hecha) return `<div class="panel pila"><p><strong>Fuerza hecha:</strong> ${caraTxt(hecha.rpe)}.</p><div><button class="txt" data-a="fzQuita" data-i="${esc(s.fecha)}">Borrar registro de fuerza</button></div></div>`;
   if (!s.fuerza || s.d < hoy() - 6) return '';
-  const f = c && (c.dolor !== 'no' || c.alarma) ? null : Plan.fuerza(ef, sem, datos);
+  const f = fuerzaDe(s, ef);
   if (!f) return '<p class="soft">Hoy, sin fuerza: prioriza recuperarte.</p>';
-  const B = RUT[f.etapa][f.v].slice(0, f.corta ? 1 : 2);
-  return `<div class="panel pila"><h3>Después, fuerza</h3><p class="soft">${ETAPA[f.etapa]} Vídeos de Chuy Almada en YouTube, sin salir de casa.</p><ol class="fz">${B.map(k => `<li><strong>${video(k)}</strong> · ${VID[k][2]}<br><span class="soft">${VID[k][3]}</span></li>`).join('')}</ol><p class="soft">Si no vienes de correr, empieza por el ${video('calienta').replace('>Cal', '>cal')}. Para si algo te duele.</p>${s.d <= hoy() ? `<div><p><strong>¿Hecha? Marca cuánto te costó</strong></p><div class="esc caras">${CARAS.map(x => `<button data-a="fz" data-i="${esc(s.fecha)}" data-r="${x[0]}"><span class="emo" aria-hidden="true">${x[1]}</span><strong>${x[2]}</strong></button>`).join('')}</div></div>` : ''}</div>`;
+  const futuro = s.d > hoy(), falta = s.d === hoy() && !c;
+  return `<div class="panel pila" id="fuerza"><h2>Fuerza: después de correr</h2><p>Primero corre, con las piernas frescas. Haz la fuerza justo al terminar o unas horas más tarde, pero el mismo día: así mañana descansas de verdad.</p>${falta ? '<p><strong>Antes, haz el chequeo.</strong> Si llegas cansado o con dolor, hoy no toca fuerza.</p>' : ''}${f.B.map((k, n) => `<div class="vid"><button data-a="video" data-i="${k}" data-s="${esc(s.id)}" aria-label="Ver el vídeo: ${VID[k][1]}"><img src="https://i.ytimg.com/vi/${VID[k][0]}/hqdefault.jpg" alt="" loading="lazy"><span class="play" aria-hidden="true">▶</span></button><div><strong>${f.B.length > 1 ? n + 1 + '. ' : ''}${VID[k][1]}</strong> · ${VID[k][2]}<br><span class="soft">${VID[k][3]}</span></div></div>`).join('')}<p class="soft">${ETAPA[f.etapa]} Si ya te has enfriado, empieza por el ${video('calienta').replace('>Cal', '>cal')}. Para si algo te duele.</p>${futuro || falta ? '' : `<div><p><strong>¿Hecha? Marca cuánto te costó</strong></p><div class="esc caras">${CARAS.map(x => `<button data-a="fz" data-i="${esc(s.fecha)}" data-r="${x[0]}"><span class="emo" aria-hidden="true">${x[1]}</span><strong>${x[2]}</strong></button>`).join('')}</div></div>`}</div>`;
 }
 
 function chequeoForm() {
@@ -299,10 +316,10 @@ function vHoy() {
   let izq;
   if (s) {
     const e = efectiva(s);
-    izq = c || r ? `${e.a ? `<div class="res ${e.orig ? '' : e.a.nivel} pila"><h2>${e.orig ? 'Has elegido la sesión original' : e.a.titulo}</h2><p>${e.orig ? `Te recomendaba: ${esc(e.a.sesion.nombre).toLowerCase()}${e.a.sesion.km ? ` de ${num(e.a.sesion.km)} km` : ''}. Si a los 15 minutos vas peor de lo normal, cambia a la ajustada.` : e.a.por}</p><p class="soft">Físico ${num(e.a.F)} de 5 · Mental ${num(e.a.M)} de 5</p></div>` : ''}
+    izq = vOrden(s, e.s, r) + (c || r ? `${e.a ? `<div class="res ${e.orig ? '' : e.a.nivel} pila"><h2>${e.orig ? 'Has elegido la sesión original' : e.a.titulo}</h2><p>${e.orig ? `Te recomendaba: ${esc(e.a.sesion.nombre).toLowerCase()}${e.a.sesion.km ? ` de ${num(e.a.sesion.km)} km` : ''}. Si a los 15 minutos vas peor de lo normal, cambia a la ajustada.` : e.a.por}</p><p class="soft">Físico ${num(e.a.F)} de 5 · Mental ${num(e.a.M)} de 5</p></div>` : ''}
       <div class="pila">${fichaSesion(e.s, r)}<div class="fila">${r ? `<button data-a="log" data-i="${s.id}">Editar registro</button>` : e.s.km ? `<button class="p" data-a="log" data-i="${s.id}">Registrar</button>` : `<button class="p" data-a="nohecha" data-i="${s.id}">Anotar descanso</button>`}
       ${e.a && !e.a.forzado && !r && e.a.nivel !== 'igual' ? `<button data-a="original">${e.orig ? 'Usar la ajustada' : `Hacer la original (${num(s.km)} km)`}</button>` : ''}${c && !r ? '<button class="txt" data-a="rechequeo">Repetir chequeo</button>' : ''}</div></div>${vFuerza(s, e.s)}`
-      : `<div class="pila">${fichaSesion(s)}<p class="soft">Es lo previsto. Haz el chequeo para ajustarlo a tu estado${s.fuerza ? ' y ver la fuerza que toca hoy' : ''}.</p></div>${chequeoForm()}`;
+      : `<div class="pila">${fichaSesion(s)}<p class="soft">Es lo previsto. Haz el chequeo para ajustarlo a tu estado.</p></div>${chequeoForm()}${vFuerza(s)}`);
   } else {
     const p = todas().find(x => x.d > H && !datos.sesiones[x.id]);
     izq = `<div class="pila"><h2>Hoy descansas</h2><p>El descanso también forma parte del plan.${p ? ` Próxima sesión: ${esc(p.nombre).toLowerCase()} de ${num(p.km)} km, el ${DL[ds(p.d)].toLowerCase()} ${fx(p.fecha)}.` : ''}</p><div class="fila"><button data-a="extra">Registrar una carrera</button></div><p class="soft">Opcional: ${video('estira').replace('>Est', '>est')} de Chuy Almada, 8 min.</p></div>` + (c ? `<div class="panel"><p>Chequeo hecho. Físico ${num(fisico(c))} de 5, mental ${num(mental(c))} de 5. Contará para ajustar la semana que viene.</p><button class="txt" data-a="rechequeo">Repetir chequeo</button></div>` : `<details><summary><span>Hacer el chequeo de hoy</span></summary>${chequeoForm()}</details>`);
@@ -371,11 +388,11 @@ const traer = () => `<details><summary><span>Traer datos de otra copia</span></s
 const vAjustes = () => `<section class="band"><div class="pila"><h1>Ajustes</h1></div></section><section class="band" style="padding-top:0"><div class="dos">${perfilForm(false)}<div class="pila"><h2>En qué se basa</h2>${BASES.map(b => `<div><h3>${b[0]}</h3><p>${b[1]} <a href="${b[2]}">Ver estudio</a></p></div>`).join('')}<p class="soft">Los umbrales del chequeo, el reparto semanal y las fases son reglas prácticas de esta app, no una pauta médica validada.</p>${garminEst ? `<h2>Garmin</h2><p>${esc(avisoGarmin() || 'Conectado. Tus carreras llegan solas.')} <span class="soft">Última revisión: ${cuando(N(garminEst.ts))}.</span></p>` : ''}<h2>Copia de seguridad</h2><p>Copia todos tus datos como texto para guardarlos donde quieras.</p><div><button data-a="copia">Copiar mis datos</button></div>${traer()}<h2>Cuenta</h2><p>${esc(usuario?.correo || '')}</p><p class="soft">Tus datos: se guardan en Firebase (Google). Tu equipo solo ve lo que publiques y tu resumen semanal; quien administra la app tiene acceso técnico a la base de datos.</p><div class="fila"><button data-a="sal">Cerrar sesión</button><button class="mal" data-a="dBorra">Borrar mi cuenta</button></div></div></div></section>`;
 
 /* ---------- Diálogos ---------- */
-function abre(h) { dlg.innerHTML = h; if (!dlg.open) dlg.showModal(); }
+function abre(h, ses) { dlg.innerHTML = `<button type="button" class="atras" data-a="${ses ? 'ses' : 'cierra'}" data-i="${esc(ses || '')}" aria-label="Volver">←</button>` + h; dlg.scrollTop = 0; if (!dlg.open) dlg.showModal(); }
 function dSesion(id) {
   const s = todas().find(x => x.id === id), r = datos.sesiones[id]; if (!s) return;
   const L = lunes(dia(s.id)), ocup = plan.semanas.find(w => dia(w.ini) === L).sesiones.map(x => x.d), libres = [0, 1, 2, 3, 4, 5, 6].map(i => L + i).filter(d => !ocup.includes(d) && d >= hoy());
-  abre(`<div class="pila"><p class="soft">${DL[ds(s.d)]} ${fx(s.fecha, 1)}${s.movida ? ', movida' : ''}</p>${fichaSesion(s, r)}${vFuerza(s, efectiva(s).s)}<div class="fila">${s.d <= hoy() ? `<button class="p" data-a="log" data-i="${id}">${r ? 'Editar registro' : 'Registrar'}</button>${r ? '' : `<button data-a="nohecha" data-i="${id}">No la hice</button>`}` : ''}<button data-a="cierra">Cerrar</button></div>${!r && libres.length && s.tipo !== 'carrera' ? `<div><p><strong>Mover a otro día de la semana</strong></p><div class="ops">${libres.map(d => `<button data-a="mueve" data-i="${id}" data-d="${iso(d)}">${D[ds(d)]} ${fx(iso(d))}</button>`).join('')}</div></div>` : ''}</div>`);
+  abre(`<div class="pila"><p class="soft">${DL[ds(s.d)]} ${fx(s.fecha, 1)}${s.movida ? ', movida' : ''}</p>${fichaSesion(s, r)}${vFuerza(s, efectiva(s).s)}<div class="fila">${s.d <= hoy() ? `<button class="p" data-a="log" data-i="${id}">${r ? 'Editar registro' : 'Registrar'}</button>${r ? '' : `<button data-a="nohecha" data-i="${id}">No la hice</button>`}` : ''}</div>${!r && libres.length && s.tipo !== 'carrera' ? `<div><p><strong>Mover a otro día de la semana</strong></p><div class="ops">${libres.map(d => `<button data-a="mueve" data-i="${id}" data-d="${iso(d)}">${D[ds(d)]} ${fx(iso(d))}</button>`).join('')}</div></div>` : ''}</div>`);
 }
 function dLog(id, gid) {
   const g = gid && garmin[gid];
@@ -556,7 +573,7 @@ document.addEventListener('change', async e => {
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const { a, i } = b.dataset;
   if (a === 'recarga') location.reload();
-  if (a === 'cierra') dlg.close();
+  if (a === 'cierra') { dlg.querySelector('iframe')?.remove(); dlg.close(); }
   if (a === 'ses') dSesion(i);
   if (a === 'log') dLog(i);
   if (a === 'extra') dLog('nueva');
@@ -565,6 +582,8 @@ document.addEventListener('click', async e => {
   if (a === 'fecha') { $('#fecha').value = borr.fecha = i; $('#provisional').checked = borr.provisional = true; }
   if (a === 'original') { const c = datos.chequeos[HOY()]; intenta(() => guardar('chequeos', HOY(), { ...c, original: !c.original })); }
   if (a === 'rechequeo') { const c = datos.chequeos[HOY()]; await intenta(() => borrar('chequeos', HOY())); borr = { ...borr, ...c }; pinta(true); }
+  if (a === 'video') dVideo(i, dlg.contains(b) && b.dataset.s);
+  if (a === 'baja') $('#fuerza')?.scrollIntoView({ behavior: 'smooth' });
   if (a === 'fz') { if (await intenta(() => guardar('fuerzas', i, { fecha: i, rpe: +b.dataset.r }), 'Fuerza anotada.') && dlg.open) dlg.close(); }
   if (a === 'fzQuita') { if (await intenta(() => borrar('fuerzas', i), 'Registro de fuerza borrado.') && dlg.open) dlg.close(); }
   if (a === 'subeSi' || a === 'subeNo') intenta(() => guardar('subidas', i, { r: a === 'subeSi' ? 'si' : 'no', f: HOY() }), a === 'subeSi' ? 'Nivel subido desde la semana que viene.' : 'El plan sigue como estaba.');
