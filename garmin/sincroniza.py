@@ -3,11 +3,12 @@
   python sincroniza.py configurar   guarda la clave de Garmin y entra en tu cuenta (una vez)
   python sincroniza.py una          revisa una vez y termina
   python sincroniza.py arranque     hace que se abra solo al iniciar sesión en Windows
+  python sincroniza.py carpeta RUTA deja además en esa carpeta un CSV con tus actividades (opcional)
   python sincroniza.py              revisa cada 15 minutos
 
 No necesita instalar nada más que Python 3.9 o posterior.
 """
-import getpass, io, json, math, os, socket, struct, subprocess, sys, time, zipfile
+import csv, getpass, io, json, math, os, socket, struct, subprocess, sys, time, zipfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib import error, parse, request
@@ -302,6 +303,38 @@ def revisa(garmin, cuenta):
     return nuevas
 
 
+def exporta(garmin):
+    """Si se ha elegido carpeta, deja en ella un CSV con las actividades de todo tipo de los últimos 60 días.
+    Sin títulos ni lugares. Un fallo aquí no detiene el envío a la app."""
+    c = lee('exporta.json')
+    if not c:
+        return
+    try:
+        L = json.loads(garmin.trae('/activitylist-service/activities/search/activities', startDate=str(date.today() - timedelta(days=60)), start=0, limit=200) or b'[]')
+        t = io.StringIO()
+        w = csv.writer(t, lineterminator='\n')
+        w.writerow(['Activity Type', 'Date', 'Distance', 'Time', 'Avg HR'])
+        for a in sorted(L, key=lambda a: a['startTimeLocal']):
+            s = int(round(a.get('duration') or 0))
+            w.writerow([(a.get('activityType') or {}).get('typeKey', 'other'), a['startTimeLocal'][:19].replace('T', ' '),
+                        f"{(a.get('distance') or 0) / 1000:.2f}", f'{s // 3600:02d}:{s // 60 % 60:02d}:{s % 60:02d}',
+                        round(a['averageHR']) if a.get('averageHR') else '--'])
+        f = Path(c['carpeta']) / 'garmin-auto.csv'
+        nuevo = t.getvalue().encode('utf-8')
+        if f.exists() and f.read_bytes() == nuevo:      # sin cambios no se reescribe: OneDrive no tiene que sincronizar
+            return
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_name(f.name + '.nuevo')
+        tmp.write_bytes(nuevo)
+        os.replace(tmp, f)
+    except Http as e:
+        if e.codigo == 429:
+            raise
+        anota(f'No se ha podido escribir el CSV (error {e.codigo}).')
+    except (error.URLError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        anota(f'No se ha podido escribir el CSV ({type(e).__name__}).')
+
+
 def ciclo(garmin, cuenta):
     """Una revisión. Devuelve los segundos hasta la siguiente."""
     texto, espera = '', CADA
@@ -310,6 +343,7 @@ def ciclo(garmin, cuenta):
         n = revisa(garmin, cuenta)
         if n:
             anota(f'{n} carrera{"s" if n > 1 else ""} nueva{"s" if n > 1 else ""} en la app.')
+        exporta(garmin)
     except Aviso as e:
         texto, espera = str(e), 6 * 3600
     except Http as e:
@@ -407,8 +441,16 @@ def arranque():
 
 def main():
     orden = sys.argv[1] if len(sys.argv) > 1 else ''
-    if orden not in ('', 'una', 'configurar', 'arranque'):
+    if orden not in ('', 'una', 'configurar', 'arranque', 'carpeta'):
         sys.exit(__doc__)
+    if orden == 'carpeta':
+        if len(sys.argv) != 3:
+            sys.exit('Uso: python sincroniza.py carpeta "RUTA"')
+        d = Path(sys.argv[2]).resolve()
+        if not d.is_dir():
+            sys.exit('Esa carpeta no existe. No se ha cambiado nada.')
+        guarda('exporta.json', {'carpeta': str(d)})
+        return print(f'El CSV se escribirá en {d}. Prueba ahora: python sincroniza.py una')
     if orden == 'arranque':
         return arranque()
     if orden == 'configurar':
